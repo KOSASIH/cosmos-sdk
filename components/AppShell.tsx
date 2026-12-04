@@ -1,41 +1,128 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   ArrowLeftRight,
+  Bell,
   BookOpen,
   Bot,
   Coins,
+  Flame,
   Globe2,
   Image as ImageIcon,
   LayoutDashboard,
   Menu,
+  Repeat,
   Rocket,
   RotateCcw,
   Search,
   Settings,
   ShieldCheck,
   Vote,
+  Wallet,
   X,
 } from 'lucide-react';
-import { DISCLAIMER_TEXT, HEADER_TITLE } from '@/lib/infinity_engine';
+import {
+  DISCLAIMER_TEXT,
+  HEADER_TITLE,
+  type WalletProviderName,
+  deriveCosmosAddress,
+} from '@/lib/infinity_engine';
 import { useDevnet } from '@/lib/devnet-store';
 
 const NAV_ITEMS = [
-  { href: '/', label: 'Dashboard', icon: LayoutDashboard },
-  { href: '/explorer', label: 'Explorer', icon: Search },
-  { href: '/transfer', label: 'Transfer', icon: ArrowLeftRight },
-  { href: '/staking', label: 'Staking', icon: Coins },
-  { href: '/validators', label: 'Validators', icon: ShieldCheck },
-  { href: '/governance', label: 'Governance', icon: Vote },
-  { href: '/bridge', label: 'Bridge IBC', icon: Globe2 },
-  { href: '/nft', label: 'NFT', icon: ImageIcon },
-  { href: '/deploy', label: 'Deploy dApp', icon: Rocket },
-  { href: '/ai-command', label: 'AI Command Center', icon: Bot },
-  { href: '/docs', label: 'Docs', icon: BookOpen },
-  { href: '/settings', label: 'Settings', icon: Settings },
+  {
+    href: '/',
+    label: 'Dashboard',
+    desc: 'Ringkasan blok, TPS, burn & modul',
+    icon: LayoutDashboard,
+  },
+  {
+    href: '/transfer',
+    label: 'Transfer',
+    desc: 'Kirim, faucet & burn token INFC',
+    icon: ArrowLeftRight,
+  },
+  {
+    href: '/staking',
+    label: 'Staking',
+    desc: 'Delegasi APY 15% & reward live',
+    icon: Coins,
+  },
+  {
+    href: '/governance',
+    label: 'Governance',
+    desc: 'Proposal, quorum 40% & voting',
+    icon: Vote,
+  },
+  {
+    href: '/bridge',
+    label: 'Bridge IBC',
+    desc: 'Lintas chain Cosmos Hub & Osmosis',
+    icon: Globe2,
+  },
+  {
+    href: '/dex',
+    label: 'DEX Swap',
+    desc: 'Swap INFC ke QNC & INFT instan',
+    icon: Repeat,
+  },
+  {
+    href: '/launchpad',
+    label: 'Launchpad',
+    desc: 'Investasi 3 project baru via INFC',
+    icon: Flame,
+  },
+  {
+    href: '/nft',
+    label: 'NFT',
+    desc: 'Mint, galeri & marketplace INFC',
+    icon: ImageIcon,
+  },
+  {
+    href: '/deploy',
+    label: 'Deploy dApp',
+    desc: 'Deploy dApp ke Layer-1 simulasi',
+    icon: Rocket,
+  },
+  {
+    href: '/ai-command',
+    label: 'AI Command Center',
+    desc: 'Oracle gas, TPS & skor anomali',
+    icon: Bot,
+  },
+  {
+    href: '/explorer',
+    label: 'Explorer',
+    desc: 'Cari block, Tx hash & SHA3-512',
+    icon: Search,
+  },
+  {
+    href: '/validators',
+    label: 'Validators',
+    desc: '5 validator PQC & slashing',
+    icon: ShieldCheck,
+  },
+  {
+    href: '/docs',
+    label: 'Docs',
+    desc: 'Genesis JSON, app.go & Python',
+    icon: BookOpen,
+  },
+  {
+    href: '/settings',
+    label: 'Settings',
+    desc: 'Tema, wallet, export & reset',
+    icon: Settings,
+  },
+];
+
+const WALLET_PROVIDERS: Array<{ id: WalletProviderName; name: string; desc: string }> = [
+  { id: 'Keplr', name: 'Keplr Wallet (Simulasi)', desc: 'Ekstensi standar ekosistem Cosmos IBC' },
+  { id: 'Leap', name: 'Leap Cosmos (Simulasi)', desc: 'Dompet multi-chain Cosmos & DeFi' },
+  { id: 'MetaMask', name: 'MetaMask Snap (Simulasi)', desc: 'Akses EVM / Cosmos Snap bridge' },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -46,12 +133,38 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     toasts,
     dismissToast,
     setActiveWallet,
+    connectWalletProvider,
     advanceBlock,
     resetChain,
   } = useDevnet();
+
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [bottomMenuOpen, setBottomMenuOpen] = useState(false);
+  const [walletModalOpen, setWalletModalOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
 
   const currentNav = NAV_ITEMS.find((item) => item.href === pathname) ?? NAV_ITEMS[0];
+  const cosmosAddr = activeWallet.cosmosAddress ?? deriveCosmosAddress(activeWallet.address);
+  const recentActivities = state.txs.slice(0, 10);
+
+  useEffect(() => {
+    setMobileOpen(false);
+    setBottomMenuOpen(false);
+    setNotifOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMobileOpen(false);
+        setBottomMenuOpen(false);
+        setWalletModalOpen(false);
+        setNotifOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const SidebarInner = (
     <div className="flex flex-col h-full bg-[var(--bg-surface)] border-r border-[var(--border-hairline)]">
@@ -61,7 +174,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           onClick={() => setMobileOpen(false)}
           className="text-sm font-bold tracking-tight whitespace-nowrap shrink-0"
         >
-          INFINITY CHAIN
+          INFINITY CHAIN <span className="text-sky-500 font-mono text-xs">v1.1</span>
         </Link>
         <button
           type="button"
@@ -123,15 +236,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Desktop Sidebar */}
       <aside className="hidden lg:block lg:w-64 lg:fixed lg:inset-y-0 z-30">{SidebarInner}</aside>
 
-      {/* Mobile Overlay Drawer from Left */}
+      {/* Mobile Overlay Drawer from Left (Hamburger ≡) */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
+        <div className="fixed inset-0 z-[60] lg:hidden flex">
           <div
-            className="fixed inset-0 bg-black/70"
+            className="fixed inset-0 bg-black/75"
             onClick={() => setMobileOpen(false)}
             aria-hidden="true"
           />
-          <aside className="relative w-72 max-w-[84vw] h-full z-10 flex flex-col shadow-2xl">
+          <aside className="relative w-72 max-w-[85vw] h-full z-10 flex flex-col shadow-2xl">
             {SidebarInner}
           </aside>
         </div>
@@ -139,14 +252,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Main Content Wrapper */}
       <div className="flex-1 lg:pl-64 flex flex-col min-w-0">
-        {/* Sticky Top Header (Compact <= 56px on Mobile) */}
-        <header className="h-14 lg:h-16 px-3 sm:px-6 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]/95 backdrop-blur-md flex items-center justify-between gap-3 sticky top-0 z-30">
+        {/* Sticky Top Header */}
+        <header className="h-14 lg:h-16 px-3 sm:px-6 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]/95 backdrop-blur-md flex items-center justify-between gap-2 sm:gap-3 sticky top-0 z-30">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
-              onClick={() => setMobileOpen(true)}
+              onClick={() => {
+                setBottomMenuOpen(false);
+                setMobileOpen(true);
+              }}
               className="lg:hidden min-h-[44px] min-w-[44px] -ml-1 flex items-center justify-center rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)] hover:border-sky-500 shrink-0"
-              aria-label="Buka menu navigasi"
+              aria-label="Buka menu navigasi samping"
             >
               <Menu className="w-6 h-6" />
             </button>
@@ -160,33 +276,120 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <span className="hidden sm:inline text-sky-500">
                   Block #{state.blockHeight.toLocaleString()}
                 </span>
-                <span className="hidden md:inline text-[var(--text-muted)]">·</span>
-                <span className="hidden md:inline text-emerald-500">
-                  {state.tps.toLocaleString()} TPS
-                </span>
                 <span className="hidden xl:inline text-[var(--text-muted)]">·</span>
-                <span className="hidden xl:inline font-semibold">
-                  {activeWallet.balance.toLocaleString()} INFC
+                <span className="hidden xl:inline text-emerald-500">
+                  {state.tps.toLocaleString()} TPS
                 </span>
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Notification Bell */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setNotifOpen((prev) => !prev)}
+                className="relative min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)] hover:border-sky-500 transition-colors"
+                aria-label="Notifikasi aktivitas terbaru"
+              >
+                <Bell className="w-4 h-4" />
+                {recentActivities.length > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-sky-500 text-slate-950 text-[10px] font-mono font-bold flex items-center justify-center">
+                    {recentActivities.length}
+                  </span>
+                )}
+              </button>
+
+              {notifOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-40"
+                    onClick={() => setNotifOpen(false)}
+                    aria-hidden="true"
+                  />
+                  <div className="fixed sm:absolute right-3 sm:right-0 top-16 sm:top-12 w-[calc(100vw-1.5rem)] sm:w-96 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-2xl z-50 overflow-hidden">
+                    <div className="px-4 py-3 border-b border-[var(--border-hairline)] flex items-center justify-between">
+                      <span className="text-xs font-semibold">
+                        10 Aktivitas Terakhir ({recentActivities.length})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setNotifOpen(false)}
+                        className="text-[var(--text-muted)] hover:text-[var(--text-primary)] p-1"
+                        aria-label="Tutup notifikasi"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <div className="max-h-80 overflow-y-auto divide-y divide-[var(--border-hairline)]">
+                      {recentActivities.map((tx) => (
+                        <div key={tx.txHash} className="px-4 py-3 text-xs space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono font-semibold text-sky-500">{tx.type}</span>
+                            <span className="font-mono tabular-nums text-[var(--text-muted)]">
+                              Block #{tx.blockNumber}
+                            </span>
+                          </div>
+                          <p className="text-[var(--text-primary)] truncate">{tx.memo}</p>
+                          <div className="flex items-center justify-between text-[11px] font-mono text-[var(--text-muted)]">
+                            <span>{tx.amount.toLocaleString()} INFC</span>
+                            <span>{new Date(tx.timestamp).toLocaleTimeString('id-ID')}</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="px-4 py-2.5 border-t border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-right">
+                      <Link
+                        href="/explorer"
+                        onClick={() => setNotifOpen(false)}
+                        className="text-xs font-medium text-sky-500 hover:underline"
+                      >
+                        Lihat Semua di Explorer →
+                      </Link>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+
+            {/* Connect Wallet Button (Simulasi) */}
+            <button
+              type="button"
+              onClick={() => setWalletModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 text-xs font-medium bg-[var(--bg-subtle)] hover:border-sky-500 border border-[var(--border-hairline)] rounded-lg transition-colors whitespace-nowrap shrink-0"
+            >
+              <Wallet className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+              {state.connectedProvider ? (
+                <span className="font-mono tabular-nums">
+                  <span className="hidden sm:inline">{state.connectedProvider} · </span>
+                  {cosmosAddr.slice(0, 10)}...
+                  <span className="hidden md:inline text-sky-500">
+                    {' '}
+                    · {activeWallet.balance.toLocaleString()} INFC
+                  </span>
+                </span>
+              ) : (
+                <span>Connect Wallet</span>
+              )}
+            </button>
+
             <button
               type="button"
               onClick={() => advanceBlock(false)}
-              className="px-3 py-2 text-xs font-semibold text-slate-950 bg-sky-400 hover:bg-sky-300 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              className="px-2.5 sm:px-3 py-2 text-xs font-semibold text-slate-950 bg-sky-400 hover:bg-sky-300 rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
-              Advance Block
+              <span className="sm:hidden">+Block</span>
+              <span className="hidden sm:inline">Advance Block</span>
             </button>
+
             <button
               type="button"
               onClick={resetChain}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-[var(--bg-subtle)] hover:opacity-85 border border-[var(--border-hairline)] rounded-lg transition-colors whitespace-nowrap shrink-0"
+              className="hidden md:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-[var(--bg-subtle)] hover:opacity-85 border border-[var(--border-hairline)] rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              <span>Reset Chain</span>
+              <span>Reset</span>
             </button>
           </div>
         </header>
@@ -194,7 +397,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {/* Non-Sticky Mandatory Disclaimer Banner on Every Page */}
         <div className="px-4 sm:px-6 py-2.5 border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)] flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="font-semibold text-amber-500">{DISCLAIMER_TEXT}</span>
-          <span className="font-mono tabular-nums text-[var(--text-muted)] xl:hidden">
+          <span className="font-mono tabular-nums text-[var(--text-muted)]">
             Block #{state.blockHeight.toLocaleString()} · {activeWallet.balance.toLocaleString()} INFC
           </span>
         </div>
@@ -221,11 +424,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           { href: '/bridge', label: 'Bridge', icon: Globe2 },
         ].map((tab) => {
           const Icon = tab.icon;
-          const active = pathname === tab.href;
+          const active = pathname === tab.href && !bottomMenuOpen;
           return (
             <Link
               key={tab.href}
               href={tab.href}
+              onClick={() => {
+                setBottomMenuOpen(false);
+                setMobileOpen(false);
+              }}
               className={`flex flex-col items-center justify-center h-full text-[10px] font-medium transition-colors ${
                 active ? 'text-sky-400' : 'text-[var(--text-muted)]'
               }`}
@@ -237,19 +444,210 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         })}
         <button
           type="button"
-          onClick={() => setMobileOpen(true)}
-          className="flex flex-col items-center justify-center h-full text-[10px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-          aria-label="Buka semua menu"
+          onClick={() => {
+            setMobileOpen(false);
+            setBottomMenuOpen((prev) => !prev);
+          }}
+          className={`flex flex-col items-center justify-center h-full text-[10px] font-medium transition-colors cursor-pointer ${
+            bottomMenuOpen ? 'text-sky-400' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+          }`}
+          aria-label="Buka menu semua halaman"
+          aria-expanded={bottomMenuOpen}
         >
           <Menu className="w-5 h-5" />
           <span className="mt-1">Menu</span>
         </button>
       </nav>
 
+      {/* Bottom Sheet Drawer / Modal (80% Tinggi Layar) */}
+      {bottomMenuOpen && (
+        <div
+          className="fixed inset-0 z-[70] flex items-end justify-center"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Menu Semua Halaman"
+        >
+          <div
+            className="fixed inset-0 bg-black/75"
+            onClick={() => setBottomMenuOpen(false)}
+            aria-hidden="true"
+          />
+          <div className="relative z-10 w-full max-w-3xl h-[80vh] bg-[var(--bg-surface)] border-t border-x border-[var(--border-hairline)] rounded-t-2xl shadow-2xl flex flex-col overflow-hidden">
+            <div className="px-5 pt-3 pb-3 border-b border-[var(--border-hairline)] flex items-center justify-between gap-3">
+              <div>
+                <div className="w-10 h-1 rounded-full bg-[var(--border-hairline)] mb-2" />
+                <h2 className="text-sm font-bold">Semua Menu INFINITY CHAIN v1.1</h2>
+                <p className="text-[11px] text-[var(--text-muted)]">
+                  Pilih halaman untuk berpindah modul Layer-1
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBottomMenuOpen(false)}
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)] hover:border-sky-500"
+                aria-label="Tutup drawer menu"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 grid grid-cols-2 sm:grid-cols-3 gap-3 content-start">
+              {NAV_ITEMS.map((item) => {
+                const Icon = item.icon;
+                const active = pathname === item.href;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setBottomMenuOpen(false)}
+                    className={`p-3.5 rounded-xl border flex flex-col gap-2 transition-colors ${
+                      active
+                        ? 'bg-sky-500/15 border-sky-500/50 text-sky-400'
+                        : 'bg-[var(--bg-canvas)] border-[var(--border-hairline)] hover:border-sky-500/40'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <Icon className="w-5 h-5 text-sky-500 shrink-0" />
+                      {active && (
+                        <span className="text-[10px] font-mono text-sky-400">AKTIF</span>
+                      )}
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold text-[var(--text-primary)]">
+                        {item.label}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-[var(--text-muted)] leading-snug">
+                        {item.desc}
+                      </p>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Wallet Connect Modal (Simulasi Keplr / Leap / MetaMask) */}
+      {walletModalOpen && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Connect Wallet Simulasi"
+        >
+          <div
+            className="fixed inset-0 bg-black/75"
+            onClick={() => setWalletModalOpen(false)}
+            aria-hidden="true"
+          />
+          <div className="relative z-10 w-full max-w-md rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-5 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold">Connect Wallet (Simulasi)</h2>
+                <p className="text-xs text-[var(--text-muted)]">
+                  Pilih provider wallet untuk terhubung ke {state.chainId}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setWalletModalOpen(false)}
+                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)]"
+                aria-label="Tutup modal wallet"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2.5">
+              {WALLET_PROVIDERS.map((prov) => {
+                const selected = state.connectedProvider === prov.id;
+                return (
+                  <button
+                    key={prov.id}
+                    type="button"
+                    onClick={() => {
+                      connectWalletProvider(prov.id);
+                      setWalletModalOpen(false);
+                    }}
+                    className={`w-full text-left p-3.5 rounded-xl border transition-colors flex items-center justify-between gap-3 ${
+                      selected
+                        ? 'bg-sky-500/15 border-sky-500/50'
+                        : 'bg-[var(--bg-canvas)] border-[var(--border-hairline)] hover:border-sky-500/40'
+                    }`}
+                  >
+                    <div>
+                      <p className="text-xs font-semibold">{prov.name}</p>
+                      <p className="text-[11px] text-[var(--text-muted)]">{prov.desc}</p>
+                    </div>
+                    <span className="text-[11px] font-mono text-sky-500">
+                      {selected ? 'CONNECTED' : 'PILIH'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-hairline)] p-4 space-y-2 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[var(--text-muted)]">Akun Aktif</span>
+                <select
+                  value={activeWallet.address}
+                  onChange={(e) => setActiveWallet(e.target.value)}
+                  className="rounded-md bg-[var(--bg-surface)] border border-[var(--border-hairline)] px-2 py-1 text-xs"
+                  aria-label="Pilih Akun Wallet"
+                >
+                  {state.wallets.map((w) => (
+                    <option key={w.address} value={w.address}>
+                      {w.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <p className="font-mono text-[11px] break-all text-sky-500">
+                Cosmos: {cosmosAddr}
+              </p>
+              <p className="font-mono text-[11px] break-all text-[var(--text-muted)]">
+                Layer-1: {activeWallet.address}
+              </p>
+              <div className="pt-2 border-t border-[var(--border-hairline)] grid grid-cols-3 gap-2 font-mono tabular-nums text-[11px]">
+                <div>
+                  <span className="text-[var(--text-muted)] block">INFC</span>
+                  <span className="font-semibold">{activeWallet.balance.toLocaleString()}</span>
+                </div>
+                <div>
+                  <span className="text-[var(--text-muted)] block">QNC</span>
+                  <span className="font-semibold">{activeWallet.qncBalance.toLocaleString()}</span>
+                </div>
+                <div>
+                  <span className="text-[var(--text-muted)] block">INFT</span>
+                  <span className="font-semibold">{activeWallet.inftBalance.toLocaleString()}</span>
+                </div>
+              </div>
+            </div>
+
+            {state.connectedProvider && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    connectWalletProvider(null);
+                    setWalletModalOpen(false);
+                  }}
+                  className="px-4 py-2 text-xs font-medium text-red-400 bg-red-500/10 border border-red-500/30 rounded-lg hover:bg-red-500/20"
+                >
+                  Disconnect Wallet
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Toast Notifications */}
       {toasts.length > 0 && (
         <div
-          className="fixed bottom-20 lg:bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-[calc(100vw-2rem)]"
+          className="fixed bottom-20 lg:bottom-4 right-4 z-[80] flex flex-col gap-2 max-w-sm w-[calc(100vw-2rem)]"
           aria-live="polite"
         >
           {toasts.map((toast) => (

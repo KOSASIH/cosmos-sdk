@@ -7,19 +7,25 @@ import {
   type BridgeChain,
   type BridgeTransfer,
   type DeployedDApp,
+  type DexToken,
   type GovProposal,
   type InfinityChainState,
   type InfinityNft,
+  type LaunchpadProject,
   type NftRarity,
+  type SwapRecord,
   type TxRecord,
   type WalletAccount,
+  type WalletProviderName,
   MAX_SUPPLY,
   STORAGE_KEY_CHAIN,
   createInitialChainState,
+  deriveCosmosAddress,
   deriveTxHash,
   detectAnomalyAi,
   hashPqcSha3512,
   predictFeeAi,
+  quoteDexSwap,
 } from '@/lib/infinity_engine';
 
 export interface ToastMessage {
@@ -67,6 +73,14 @@ interface ChainContextValue {
     modules: string[];
   }) => ActionResult<DeployedDApp>;
   toggleDAppStatus: (dappId: string) => void;
+  connectWalletProvider: (provider: WalletProviderName | null) => void;
+  executeDexSwap: (
+    fromToken: DexToken,
+    toToken: DexToken,
+    inputAmount: number,
+    slippagePct: number
+  ) => ActionResult<SwapRecord>;
+  investLaunchpad: (projectId: string, amountInfc: number) => ActionResult<LaunchpadProject>;
   runAnomalyScan: (simulateSpike?: boolean) => AnomalyLog;
   exportStateJson: () => string;
   importStateJson: (jsonText: string) => ActionResult;
@@ -97,9 +111,29 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY_CHAIN);
       if (raw) {
-        const parsed = JSON.parse(raw) as InfinityChainState;
+        const parsed = JSON.parse(raw) as Partial<InfinityChainState>;
         if (parsed && parsed.chainId === 'infinity-chain-1' && Array.isArray(parsed.validators)) {
-          setState(parsed);
+          const fallback = createInitialChainState();
+          setState({
+            ...fallback,
+            ...parsed,
+            connectedProvider:
+              parsed.connectedProvider === undefined
+                ? fallback.connectedProvider
+                : parsed.connectedProvider,
+            wallets: (parsed.wallets ?? fallback.wallets).map((w) => ({
+              ...w,
+              cosmosAddress: w.cosmosAddress ?? deriveCosmosAddress(w.address),
+              qncBalance: typeof w.qncBalance === 'number' ? w.qncBalance : 1_200,
+              inftBalance: typeof w.inftBalance === 'number' ? w.inftBalance : 8_500,
+            })),
+            swapHistory: Array.isArray(parsed.swapHistory)
+              ? parsed.swapHistory
+              : fallback.swapHistory,
+            launchpadProjects: Array.isArray(parsed.launchpadProjects)
+              ? parsed.launchpadProjects
+              : fallback.launchpadProjects,
+          });
         }
       }
     } catch {
@@ -374,9 +408,12 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
       if (!exists) {
         nextWallets.push({
           address: cleanTo,
+          cosmosAddress: deriveCosmosAddress(cleanTo),
           label: `Wallet (${cleanTo.slice(0, 12)}...)`,
           role: 'Recipient',
           balance: Number(amount.toFixed(6)),
+          qncBalance: 0,
+          inftBalance: 0,
         });
       }
       return {
@@ -1048,6 +1085,175 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
     }));
   };
 
+  const connectWalletProvider = (provider: WalletProviderName | null) => {
+    setState((prev) => ({ ...prev, connectedProvider: provider }));
+    if (provider) {
+      pushToast(
+        'success',
+        `${provider} terhubung (Simulasi): ${activeWallet.cosmosAddress ?? deriveCosmosAddress(activeWallet.address)}`
+      );
+    } else {
+      pushToast('success', 'Koneksi wallet simulasi diputus.');
+    }
+  };
+
+  const executeDexSwap = (
+    fromToken: DexToken,
+    toToken: DexToken,
+    inputAmount: number,
+    slippagePct: number
+  ): ActionResult<SwapRecord> => {
+    if (fromToken === toToken || !Number.isFinite(inputAmount) || inputAmount <= 0) {
+      const msg = 'Pilih pasangan token yang berbeda dan masukkan jumlah valid.';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    const quote = quoteDexSwap(fromToken, toToken, inputAmount, slippagePct);
+    const getBalance = (w: WalletAccount, token: DexToken) =>
+      token === 'INFC' ? w.balance : token === 'QNC' ? w.qncBalance : w.inftBalance;
+
+    const available = getBalance(activeWallet, fromToken);
+    const infcNeeded = (fromToken === 'INFC' ? inputAmount : 0) + quote.networkFeeInfc;
+    if (available < inputAmount || activeWallet.balance < infcNeeded) {
+      const msg = `Saldo ${fromToken} atau fee gas INFC tidak mencukupi.`;
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+
+    const nextHeight = state.blockHeight + 1;
+    const nowIso = new Date().toISOString();
+    const txHash = deriveTxHash(`swap:${nextHeight}:${fromToken}:${toToken}:${inputAmount}:${nowIso}`);
+    const digest = hashPqcSha3512(`${txHash}:${fromToken}->${toToken}:${inputAmount}`);
+    const swapRecord: SwapRecord = {
+      id: `swap-${Date.now()}`,
+      txHash,
+      walletAddress: activeWallet.address,
+      fromToken,
+      toToken,
+      inputAmount,
+      outputAmount: quote.outputAmount,
+      rate: quote.rate,
+      slippagePct,
+      feeInfc: quote.networkFeeInfc,
+      sha3512Digest: digest,
+      timestamp: nowIso,
+    };
+
+    setState((prev) => ({
+      ...prev,
+      blockHeight: nextHeight,
+      wallets: prev.wallets.map((w) => {
+        if (w.address !== activeWallet.address) return w;
+        let nextInfc = w.balance - quote.networkFeeInfc;
+        let nextQnc = w.qncBalance;
+        let nextInft = w.inftBalance;
+        if (fromToken === 'INFC') nextInfc -= inputAmount;
+        if (fromToken === 'QNC') nextQnc -= inputAmount;
+        if (fromToken === 'INFT') nextInft -= inputAmount;
+        if (toToken === 'INFC') nextInfc += quote.outputAmount;
+        if (toToken === 'QNC') nextQnc += quote.outputAmount;
+        if (toToken === 'INFT') nextInft += quote.outputAmount;
+        return {
+          ...w,
+          balance: Number(nextInfc.toFixed(6)),
+          qncBalance: Number(nextQnc.toFixed(6)),
+          inftBalance: Number(nextInft.toFixed(6)),
+        };
+      }),
+      swapHistory: [swapRecord, ...prev.swapHistory],
+      txs: [
+        {
+          txHash,
+          blockNumber: nextHeight,
+          timestamp: nowIso,
+          type: 'DEX_SWAP',
+          from: `${inputAmount} ${fromToken}`,
+          to: `${quote.outputAmount} ${toToken}`,
+          amount: fromToken === 'INFC' ? inputAmount : toToken === 'INFC' ? quote.outputAmount : inputAmount,
+          fee: quote.networkFeeInfc,
+          sha3512Digest: digest,
+          pqcVerified: true,
+          memo: `DEX Swap ${inputAmount} ${fromToken} → ${quote.outputAmount} ${toToken} (Slippage ${slippagePct}%)`,
+        },
+        ...prev.txs,
+      ],
+    }));
+
+    const msg = `Swap berhasil: ${inputAmount.toLocaleString()} ${fromToken} → ${quote.outputAmount.toLocaleString()} ${toToken}`;
+    pushToast('success', msg);
+    return { ok: true, message: msg, data: swapRecord };
+  };
+
+  const investLaunchpad = (
+    projectId: string,
+    amountInfc: number
+  ): ActionResult<LaunchpadProject> => {
+    const project = state.launchpadProjects.find((p) => p.id === projectId);
+    const fee = 0.004;
+    if (!project) {
+      const msg = 'Project Launchpad tidak ditemukan.';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    if (!Number.isFinite(amountInfc) || amountInfc < project.minInvestInfc) {
+      const msg = `Minimal investasi untuk ${project.name} adalah ${project.minInvestInfc} INFC.`;
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    if (activeWallet.balance < amountInfc + fee) {
+      const msg = 'Saldo INFC tidak mencukupi untuk investasi Launchpad.';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+
+    const nextHeight = state.blockHeight + 1;
+    const nowIso = new Date().toISOString();
+    const txHash = deriveTxHash(`launchpad:${projectId}:${amountInfc}:${nowIso}`);
+    const digest = hashPqcSha3512(`${txHash}:${projectId}:${amountInfc}`);
+    const nextRaised = Number((project.raisedInfc + amountInfc).toFixed(2));
+    const nextStatus: LaunchpadProject['status'] =
+      nextRaised >= project.targetInfc ? 'FUNDED' : 'LIVE';
+    const updatedProject: LaunchpadProject = {
+      ...project,
+      raisedInfc: nextRaised,
+      investedByUser: Number((project.investedByUser + amountInfc).toFixed(2)),
+      status: nextStatus,
+    };
+
+    setState((prev) => ({
+      ...prev,
+      blockHeight: nextHeight,
+      wallets: prev.wallets.map((w) =>
+        w.address === activeWallet.address
+          ? { ...w, balance: Number((w.balance - (amountInfc + fee)).toFixed(6)) }
+          : w
+      ),
+      launchpadProjects: prev.launchpadProjects.map((p) =>
+        p.id === projectId ? updatedProject : p
+      ),
+      txs: [
+        {
+          txHash,
+          blockNumber: nextHeight,
+          timestamp: nowIso,
+          type: 'LAUNCHPAD_INVEST',
+          from: activeWallet.address,
+          to: `launchpad://${project.ticker}`,
+          amount: amountInfc,
+          fee,
+          sha3512Digest: digest,
+          pqcVerified: true,
+          memo: `Invest ${amountInfc.toLocaleString()} INFC ke ${project.name} (${project.ticker})`,
+        },
+        ...prev.txs,
+      ],
+    }));
+
+    const msg = `Investasi ${amountInfc.toLocaleString()} INFC di ${project.name} berhasil!`;
+    pushToast('success', msg);
+    return { ok: true, message: msg, data: updatedProject };
+  };
+
   const runAnomalyScan = (simulateSpike = false): AnomalyLog => {
     const txHash = deriveTxHash(`scan:${Date.now()}:${simulateSpike ? 'spike' : 'normal'}`);
     const log = detectAnomalyAi({
@@ -1126,6 +1332,9 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
         buyNft,
         deployDApp,
         toggleDAppStatus,
+        connectWalletProvider,
+        executeDexSwap,
+        investLaunchpad,
         runAnomalyScan,
         exportStateJson,
         importStateJson,

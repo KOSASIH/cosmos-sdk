@@ -7,17 +7,22 @@ export const CHAIN_NAME = 'INFINITY CHAIN';
 export const NATIVE_COIN = 'INFC';
 export const CONSENSUS_NAME = 'CometBFT + PQC Simulation';
 export const HEADER_TITLE =
-  'INFINITY CHAIN by KOSASIH - Layer-1 Quantum-Resistant (Simulasi) | Chain ID: infinity-chain-1';
+  'INFINITY CHAIN by KOSASIH - Chain ID: infinity-chain-1 - Token INFC';
 export const DISCLAIMER_TEXT =
   'SIMULASI DEVNET INFINITY CHAIN - Bukan Mainnet, Bukan PQC Asli';
 
 export type AppTheme = 'obsidian' | 'midnight' | 'light';
+export type DexToken = 'INFC' | 'QNC' | 'INFT';
+export type WalletProviderName = 'Keplr' | 'Leap' | 'MetaMask';
 
 export interface WalletAccount {
   address: string;
+  cosmosAddress: string;
   label: string;
   role: string;
   balance: number;
+  qncBalance: number;
+  inftBalance: number;
 }
 
 export interface ValidatorNode {
@@ -69,7 +74,9 @@ export type TxType =
   | 'NFT_TRANSFER'
   | 'NFT_BUY'
   | 'DEPLOY_DAPP'
-  | 'SLASH_EVIDENCE';
+  | 'SLASH_EVIDENCE'
+  | 'DEX_SWAP'
+  | 'LAUNCHPAD_INVEST';
 
 export interface TxRecord {
   txHash: string;
@@ -153,6 +160,35 @@ export interface DeployedDApp {
   deployedAt: string;
 }
 
+export interface SwapRecord {
+  id: string;
+  txHash: string;
+  walletAddress: string;
+  fromToken: DexToken;
+  toToken: DexToken;
+  inputAmount: number;
+  outputAmount: number;
+  rate: number;
+  slippagePct: number;
+  feeInfc: number;
+  sha3512Digest: string;
+  timestamp: string;
+}
+
+export interface LaunchpadProject {
+  id: string;
+  name: string;
+  ticker: string;
+  category: string;
+  description: string;
+  targetInfc: number;
+  raisedInfc: number;
+  minInvestInfc: number;
+  investedByUser: number;
+  endsAt: string;
+  status: 'LIVE' | 'FUNDED';
+}
+
 export interface InfinityChainState {
   chainId: string;
   chainName: string;
@@ -165,6 +201,7 @@ export interface InfinityChainState {
   circulatingSupply: number;
   burnedSupply: number;
   activeWalletAddress: string;
+  connectedProvider: WalletProviderName | null;
   wallets: WalletAccount[];
   validators: ValidatorNode[];
   unbondingQueue: UnbondingEntry[];
@@ -175,6 +212,8 @@ export interface InfinityChainState {
   bridge: BridgeTransfer[];
   nft: InfinityNft[];
   dapps: DeployedDApp[];
+  swapHistory: SwapRecord[];
+  launchpadProjects: LaunchpadProject[];
 }
 
 export function hashPqcSha3512(data: string, domain = 'INFINITY-CHAIN-1-SHA3-512'): string {
@@ -191,6 +230,51 @@ export function verifyPqcSha3512(
 
 export function deriveTxHash(seed: string): string {
   return `0x${hashPqcSha3512(seed, 'INFC-TX').slice(0, 48).toUpperCase()}`;
+}
+
+export function deriveCosmosAddress(infcAddress: string): string {
+  const clean = infcAddress.replace(/^infc1/, 'cosmos1');
+  if (clean.startsWith('cosmos1')) return clean;
+  return `cosmos1${hashPqcSha3512(infcAddress, 'COSMOS-ALIAS').slice(0, 32)}`;
+}
+
+const TOKEN_INFC_PRICE: Record<DexToken, number> = {
+  INFC: 1,
+  QNC: 2.4,
+  INFT: 0.8,
+};
+
+export function quoteDexSwap(
+  fromToken: DexToken,
+  toToken: DexToken,
+  inputAmount: number,
+  slippagePct = 0.5
+) {
+  if (fromToken === toToken || !Number.isFinite(inputAmount) || inputAmount <= 0) {
+    return {
+      rate: fromToken === toToken ? 1 : Number((TOKEN_INFC_PRICE[fromToken] / TOKEN_INFC_PRICE[toToken]).toFixed(6)),
+      outputAmount: 0,
+      minReceived: 0,
+      priceImpactPct: 0,
+      dexFeeToken: 0,
+      networkFeeInfc: 0.0025,
+    };
+  }
+  const baseRate = TOKEN_INFC_PRICE[fromToken] / TOKEN_INFC_PRICE[toToken];
+  const priceImpactPct = Number(Math.min(4.5, Math.max(0.05, (inputAmount / 250_000) * 1.2)).toFixed(2));
+  const dexFeeToken = Number((inputAmount * 0.003).toFixed(6));
+  const netInput = Math.max(0, inputAmount - dexFeeToken);
+  const effectiveRate = baseRate * (1 - priceImpactPct / 100);
+  const outputAmount = Number((netInput * effectiveRate).toFixed(6));
+  const minReceived = Number((outputAmount * (1 - slippagePct / 100)).toFixed(6));
+  return {
+    rate: Number(baseRate.toFixed(6)),
+    outputAmount,
+    minReceived,
+    priceImpactPct,
+    dexFeeToken,
+    networkFeeInfc: 0.0025,
+  };
 }
 
 export function predictFeeAi(txSizeBytes = 260, currentTps = 2850) {
@@ -402,24 +486,34 @@ export function createInitialChainState(): InfinityChainState {
     circulatingSupply: 250_625_000,
     burnedSupply: 0,
     activeWalletAddress: 'infc1devnet_user_alpha',
+    connectedProvider: 'Keplr',
     wallets: [
       {
         address: 'infc1devnet_user_alpha',
+        cosmosAddress: 'cosmos1devnet_user_alpha',
         label: 'Devnet User Alpha',
         role: 'Primary Simulator Wallet',
         balance: 125_000,
+        qncBalance: 1_200,
+        inftBalance: 8_500,
       },
       {
         address: 'infc1kosasih_treasury',
+        cosmosAddress: 'cosmos1kosasih_treasury',
         label: 'KOSASIH Treasury',
         role: 'Layer-1 Genesis Reserve',
         balance: 249_000_000,
+        qncBalance: 150_000,
+        inftBalance: 500_000,
       },
       {
         address: 'infc1sentinel_node_ops',
+        cosmosAddress: 'cosmos1sentinel_node_ops',
         label: 'Sentinel Node Ops',
         role: 'Validator Operations',
         balance: 1_500_000,
+        qncBalance: 12_500,
+        inftBalance: 45_000,
       },
     ],
     validators,
@@ -567,6 +661,66 @@ export function createInitialChainState(): InfinityChainState {
         blockNumber: 4094,
         status: 'Running',
         deployedAt: new Date(now - 90_000).toISOString(),
+      },
+    ],
+    swapHistory: [
+      {
+        id: 'swap-seed-001',
+        txHash: deriveTxHash('seed-swap-infc-qnc'),
+        walletAddress: 'infc1devnet_user_alpha',
+        fromToken: 'INFC',
+        toToken: 'QNC',
+        inputAmount: 1000,
+        outputAmount: 414.5,
+        rate: 0.416667,
+        slippagePct: 0.5,
+        feeInfc: 0.0025,
+        sha3512Digest: hashPqcSha3512('seed-swap-infc-qnc'),
+        timestamp: new Date(now - 180_000).toISOString(),
+      },
+    ],
+    launchpadProjects: [
+      {
+        id: 'lp-qvf-01',
+        name: 'QuantumVault Finance',
+        ticker: 'QVF',
+        category: 'DeFi & PQC Yield',
+        description:
+          'Protokol vault likuiditas dengan proteksi tanda tangan PQC dan auto-compounding staking INFC.',
+        targetInfc: 500_000,
+        raisedInfc: 342_500,
+        minInvestInfc: 100,
+        investedByUser: 2_500,
+        endsAt: new Date(now + 2 * 86_400_000 + 14_400_000).toISOString(),
+        status: 'LIVE',
+      },
+      {
+        id: 'lp-hma-02',
+        name: 'HyperMesh AI Oracle',
+        ticker: 'HMA',
+        category: 'AI & Compute',
+        description:
+          'Jaringan inferensi oracle terdesentralisasi untuk prediksi gas dinamis dan deteksi anomali mempool.',
+        targetInfc: 350_000,
+        raisedInfc: 218_000,
+        minInvestInfc: 50,
+        investedByUser: 0,
+        endsAt: new Date(now + 5 * 86_400_000 + 7_200_000).toISOString(),
+        status: 'LIVE',
+      },
+      {
+        id: 'lp-cbz-03',
+        name: 'CosmoBridge Zero',
+        ticker: 'CBZ',
+        category: 'Cross-Chain IBC',
+        description:
+          'Relayer IBC berlatensi rendah antar INFINITY CHAIN, Cosmos Hub, Osmosis, dan INFINITY NET.',
+        targetInfc: 400_000,
+        raisedInfc: 164_000,
+        minInvestInfc: 100,
+        investedByUser: 0,
+        endsAt: new Date(now + 8 * 86_400_000 + 21_600_000).toISOString(),
+        status: 'LIVE',
       },
     ],
   };
