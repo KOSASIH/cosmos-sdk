@@ -658,6 +658,9 @@ type QueryDelegationTotalRewardsResponse struct {
 	Rewards []DelegationDelegatorReward `protobuf:"bytes,1,rep,name=rewards,proto3" json:"rewards"`
 	// total defines the sum of all the rewards.
 	Total github_com_cosmos_cosmos_sdk_types.DecCoins `protobuf:"bytes,2,rep,name=total,proto3,castrepeated=github.com/cosmos/cosmos-sdk/types.DecCoins" json:"total"`
+	// claimable defines the amount that can actually be withdrawn. Each delegation reward is truncated
+	// individually, mirroring what Msg/WithdrawDelegatorReward pays out, so claimable is at most total.
+	Claimable github_com_cosmos_cosmos_sdk_types.Coins `protobuf:"bytes,3,rep,name=claimable,proto3,castrepeated=github.com/cosmos/cosmos-sdk/types.Coins" json:"claimable"`
 }
 
 func (m *QueryDelegationTotalRewardsResponse) Reset()         { *m = QueryDelegationTotalRewardsResponse{} }
@@ -703,6 +706,13 @@ func (m *QueryDelegationTotalRewardsResponse) GetRewards() []DelegationDelegator
 func (m *QueryDelegationTotalRewardsResponse) GetTotal() github_com_cosmos_cosmos_sdk_types.DecCoins {
 	if m != nil {
 		return m.Total
+	}
+	return nil
+}
+
+func (m *QueryDelegationTotalRewardsResponse) GetClaimable() github_com_cosmos_cosmos_sdk_types.Coins {
+	if m != nil {
+		return m.Claimable
 	}
 	return nil
 }
@@ -952,6 +962,310 @@ func (m *QueryCommunityPoolResponse) GetPool() github_com_cosmos_cosmos_sdk_type
 	return nil
 }
 
+// QueryValidatorHistoricalRewardsRequest is the request type for the
+// Query/ValidatorHistoricalRewards RPC method.
+type QueryValidatorHistoricalRewardsRequest struct {
+	// validator_address defines the validator address to query for.
+	ValidatorAddress string `protobuf:"bytes,1,opt,name=validator_address,json=validatorAddress,proto3" json:"validator_address,omitempty"`
+	// period defines the period to query historical rewards for.
+	Period uint64 `protobuf:"varint,2,opt,name=period,proto3" json:"period,omitempty"`
+}
+
+func (m *QueryValidatorHistoricalRewardsRequest) Reset() {
+	*m = QueryValidatorHistoricalRewardsRequest{}
+}
+func (m *QueryValidatorHistoricalRewardsRequest) String() string { return proto.CompactTextString(m) }
+func (*QueryValidatorHistoricalRewardsRequest) ProtoMessage()    {}
+func (*QueryValidatorHistoricalRewardsRequest) Descriptor() ([]byte, []int) {
+	return fileDescriptor_5efd02cbc06efdc9, []int{20}
+}
+func (m *QueryValidatorHistoricalRewardsRequest) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryValidatorHistoricalRewardsRequest) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryValidatorHistoricalRewardsRequest.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryValidatorHistoricalRewardsRequest) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryValidatorHistoricalRewardsRequest.Merge(m, src)
+}
+func (m *QueryValidatorHistoricalRewardsRequest) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryValidatorHistoricalRewardsRequest) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryValidatorHistoricalRewardsRequest.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryValidatorHistoricalRewardsRequest proto.InternalMessageInfo
+
+func (m *QueryValidatorHistoricalRewardsRequest) GetValidatorAddress() string {
+	if m != nil {
+		return m.ValidatorAddress
+	}
+	return ""
+}
+
+func (m *QueryValidatorHistoricalRewardsRequest) GetPeriod() uint64 {
+	if m != nil {
+		return m.Period
+	}
+	return 0
+}
+
+// QueryValidatorHistoricalRewardsResponse is the response type for the
+// Query/ValidatorHistoricalRewards RPC method.
+type QueryValidatorHistoricalRewardsResponse struct {
+	// rewards defines the historical rewards of a validator.
+	Rewards ValidatorHistoricalRewards `protobuf:"bytes,1,opt,name=rewards,proto3" json:"rewards"`
+}
+
+func (m *QueryValidatorHistoricalRewardsResponse) Reset() {
+	*m = QueryValidatorHistoricalRewardsResponse{}
+}
+func (m *QueryValidatorHistoricalRewardsResponse) String() string { return proto.CompactTextString(m) }
+func (*QueryValidatorHistoricalRewardsResponse) ProtoMessage()    {}
+func (*QueryValidatorHistoricalRewardsResponse) Descriptor() ([]byte, []int) {
+	return fileDescriptor_5efd02cbc06efdc9, []int{21}
+}
+func (m *QueryValidatorHistoricalRewardsResponse) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryValidatorHistoricalRewardsResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryValidatorHistoricalRewardsResponse.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryValidatorHistoricalRewardsResponse) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryValidatorHistoricalRewardsResponse.Merge(m, src)
+}
+func (m *QueryValidatorHistoricalRewardsResponse) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryValidatorHistoricalRewardsResponse) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryValidatorHistoricalRewardsResponse.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryValidatorHistoricalRewardsResponse proto.InternalMessageInfo
+
+func (m *QueryValidatorHistoricalRewardsResponse) GetRewards() ValidatorHistoricalRewards {
+	if m != nil {
+		return m.Rewards
+	}
+	return ValidatorHistoricalRewards{}
+}
+
+// QueryValidatorCurrentRewardsRequest is the request type for the
+// Query/ValidatorCurrentRewards RPC method.
+type QueryValidatorCurrentRewardsRequest struct {
+	// validator_address defines the validator address to query for.
+	ValidatorAddress string `protobuf:"bytes,1,opt,name=validator_address,json=validatorAddress,proto3" json:"validator_address,omitempty"`
+}
+
+func (m *QueryValidatorCurrentRewardsRequest) Reset()         { *m = QueryValidatorCurrentRewardsRequest{} }
+func (m *QueryValidatorCurrentRewardsRequest) String() string { return proto.CompactTextString(m) }
+func (*QueryValidatorCurrentRewardsRequest) ProtoMessage()    {}
+func (*QueryValidatorCurrentRewardsRequest) Descriptor() ([]byte, []int) {
+	return fileDescriptor_5efd02cbc06efdc9, []int{22}
+}
+func (m *QueryValidatorCurrentRewardsRequest) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryValidatorCurrentRewardsRequest) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryValidatorCurrentRewardsRequest.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryValidatorCurrentRewardsRequest) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryValidatorCurrentRewardsRequest.Merge(m, src)
+}
+func (m *QueryValidatorCurrentRewardsRequest) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryValidatorCurrentRewardsRequest) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryValidatorCurrentRewardsRequest.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryValidatorCurrentRewardsRequest proto.InternalMessageInfo
+
+func (m *QueryValidatorCurrentRewardsRequest) GetValidatorAddress() string {
+	if m != nil {
+		return m.ValidatorAddress
+	}
+	return ""
+}
+
+// QueryValidatorCurrentRewardsResponse is the response type for the
+// Query/ValidatorCurrentRewards RPC method.
+type QueryValidatorCurrentRewardsResponse struct {
+	// rewards defines the current rewards of a validator.
+	Rewards ValidatorCurrentRewards `protobuf:"bytes,1,opt,name=rewards,proto3" json:"rewards"`
+}
+
+func (m *QueryValidatorCurrentRewardsResponse) Reset()         { *m = QueryValidatorCurrentRewardsResponse{} }
+func (m *QueryValidatorCurrentRewardsResponse) String() string { return proto.CompactTextString(m) }
+func (*QueryValidatorCurrentRewardsResponse) ProtoMessage()    {}
+func (*QueryValidatorCurrentRewardsResponse) Descriptor() ([]byte, []int) {
+	return fileDescriptor_5efd02cbc06efdc9, []int{23}
+}
+func (m *QueryValidatorCurrentRewardsResponse) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryValidatorCurrentRewardsResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryValidatorCurrentRewardsResponse.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryValidatorCurrentRewardsResponse) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryValidatorCurrentRewardsResponse.Merge(m, src)
+}
+func (m *QueryValidatorCurrentRewardsResponse) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryValidatorCurrentRewardsResponse) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryValidatorCurrentRewardsResponse.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryValidatorCurrentRewardsResponse proto.InternalMessageInfo
+
+func (m *QueryValidatorCurrentRewardsResponse) GetRewards() ValidatorCurrentRewards {
+	if m != nil {
+		return m.Rewards
+	}
+	return ValidatorCurrentRewards{}
+}
+
+// QueryDelegatorStartingInfoRequest is the request type for the
+// Query/DelegatorStartingInfo RPC method.
+type QueryDelegatorStartingInfoRequest struct {
+	// delegator_address defines the delegator address to query for.
+	DelegatorAddress string `protobuf:"bytes,1,opt,name=delegator_address,json=delegatorAddress,proto3" json:"delegator_address,omitempty"`
+	// validator_address defines the validator address to query for.
+	ValidatorAddress string `protobuf:"bytes,2,opt,name=validator_address,json=validatorAddress,proto3" json:"validator_address,omitempty"`
+}
+
+func (m *QueryDelegatorStartingInfoRequest) Reset()         { *m = QueryDelegatorStartingInfoRequest{} }
+func (m *QueryDelegatorStartingInfoRequest) String() string { return proto.CompactTextString(m) }
+func (*QueryDelegatorStartingInfoRequest) ProtoMessage()    {}
+func (*QueryDelegatorStartingInfoRequest) Descriptor() ([]byte, []int) {
+	return fileDescriptor_5efd02cbc06efdc9, []int{24}
+}
+func (m *QueryDelegatorStartingInfoRequest) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryDelegatorStartingInfoRequest) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryDelegatorStartingInfoRequest.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryDelegatorStartingInfoRequest) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryDelegatorStartingInfoRequest.Merge(m, src)
+}
+func (m *QueryDelegatorStartingInfoRequest) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryDelegatorStartingInfoRequest) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryDelegatorStartingInfoRequest.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryDelegatorStartingInfoRequest proto.InternalMessageInfo
+
+func (m *QueryDelegatorStartingInfoRequest) GetDelegatorAddress() string {
+	if m != nil {
+		return m.DelegatorAddress
+	}
+	return ""
+}
+
+func (m *QueryDelegatorStartingInfoRequest) GetValidatorAddress() string {
+	if m != nil {
+		return m.ValidatorAddress
+	}
+	return ""
+}
+
+// QueryDelegatorStartingInfoResponse is the response type for the
+// Query/DelegatorStartingInfo RPC method.
+type QueryDelegatorStartingInfoResponse struct {
+	// starting_info defines the starting info of a delegator.
+	StartingInfo DelegatorStartingInfo `protobuf:"bytes,1,opt,name=starting_info,json=startingInfo,proto3" json:"starting_info"`
+}
+
+func (m *QueryDelegatorStartingInfoResponse) Reset()         { *m = QueryDelegatorStartingInfoResponse{} }
+func (m *QueryDelegatorStartingInfoResponse) String() string { return proto.CompactTextString(m) }
+func (*QueryDelegatorStartingInfoResponse) ProtoMessage()    {}
+func (*QueryDelegatorStartingInfoResponse) Descriptor() ([]byte, []int) {
+	return fileDescriptor_5efd02cbc06efdc9, []int{25}
+}
+func (m *QueryDelegatorStartingInfoResponse) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryDelegatorStartingInfoResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryDelegatorStartingInfoResponse.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryDelegatorStartingInfoResponse) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryDelegatorStartingInfoResponse.Merge(m, src)
+}
+func (m *QueryDelegatorStartingInfoResponse) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryDelegatorStartingInfoResponse) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryDelegatorStartingInfoResponse.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryDelegatorStartingInfoResponse proto.InternalMessageInfo
+
+func (m *QueryDelegatorStartingInfoResponse) GetStartingInfo() DelegatorStartingInfo {
+	if m != nil {
+		return m.StartingInfo
+	}
+	return DelegatorStartingInfo{}
+}
+
 func init() {
 	proto.RegisterType((*QueryParamsRequest)(nil), "cosmos.distribution.v1beta1.QueryParamsRequest")
 	proto.RegisterType((*QueryParamsResponse)(nil), "cosmos.distribution.v1beta1.QueryParamsResponse")
@@ -973,6 +1287,12 @@ func init() {
 	proto.RegisterType((*QueryDelegatorWithdrawAddressResponse)(nil), "cosmos.distribution.v1beta1.QueryDelegatorWithdrawAddressResponse")
 	proto.RegisterType((*QueryCommunityPoolRequest)(nil), "cosmos.distribution.v1beta1.QueryCommunityPoolRequest")
 	proto.RegisterType((*QueryCommunityPoolResponse)(nil), "cosmos.distribution.v1beta1.QueryCommunityPoolResponse")
+	proto.RegisterType((*QueryValidatorHistoricalRewardsRequest)(nil), "cosmos.distribution.v1beta1.QueryValidatorHistoricalRewardsRequest")
+	proto.RegisterType((*QueryValidatorHistoricalRewardsResponse)(nil), "cosmos.distribution.v1beta1.QueryValidatorHistoricalRewardsResponse")
+	proto.RegisterType((*QueryValidatorCurrentRewardsRequest)(nil), "cosmos.distribution.v1beta1.QueryValidatorCurrentRewardsRequest")
+	proto.RegisterType((*QueryValidatorCurrentRewardsResponse)(nil), "cosmos.distribution.v1beta1.QueryValidatorCurrentRewardsResponse")
+	proto.RegisterType((*QueryDelegatorStartingInfoRequest)(nil), "cosmos.distribution.v1beta1.QueryDelegatorStartingInfoRequest")
+	proto.RegisterType((*QueryDelegatorStartingInfoResponse)(nil), "cosmos.distribution.v1beta1.QueryDelegatorStartingInfoResponse")
 }
 
 func init() {
@@ -980,87 +1300,105 @@ func init() {
 }
 
 var fileDescriptor_5efd02cbc06efdc9 = []byte{
-	// 1269 bytes of a gzipped FileDescriptorProto
-	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xb4, 0x58, 0x4f, 0x6c, 0x1b, 0xc5,
-	0x17, 0xce, 0xb8, 0x69, 0xfa, 0xcb, 0xeb, 0xaf, 0x24, 0x9e, 0x46, 0xc8, 0xd9, 0xa4, 0x4e, 0x70,
-	0x68, 0x13, 0x35, 0x8a, 0xb7, 0x49, 0xa4, 0x52, 0x12, 0x2a, 0x88, 0x9d, 0x84, 0xa2, 0x46, 0x69,
-	0xeb, 0x16, 0x22, 0x40, 0x95, 0xb5, 0xf6, 0x6e, 0x36, 0x0b, 0xf6, 0x8e, 0xb3, 0xb3, 0x8e, 0x89,
-	0xaa, 0x5e, 0xca, 0xa5, 0xf4, 0x84, 0xe0, 0xc2, 0x91, 0x23, 0xe2, 0xc4, 0xa1, 0x9c, 0xe1, 0xc0,
-	0xa1, 0xc7, 0xaa, 0x48, 0x88, 0x13, 0xa0, 0x04, 0x89, 0x72, 0x00, 0x71, 0xe3, 0x8a, 0x76, 0x66,
-	0xd6, 0xde, 0xb5, 0xd7, 0xeb, 0x7f, 0xf2, 0x25, 0xb1, 0x66, 0xe7, 0x7d, 0xdf, 0xfb, 0xde, 0x7b,
-	0x33, 0xfb, 0xd9, 0x30, 0x9b, 0x27, 0xb4, 0x48, 0xa8, 0xac, 0x1a, 0xd4, 0xb6, 0x8c, 0x5c, 0xd9,
-	0x36, 0x88, 0x29, 0x1f, 0x2c, 0xe6, 0x34, 0x5b, 0x59, 0x94, 0xf7, 0xcb, 0x9a, 0x75, 0x98, 0x2c,
-	0x59, 0xc4, 0x26, 0x78, 0x82, 0x6f, 0x4c, 0x7a, 0x37, 0x26, 0xc5, 0x46, 0xe9, 0xa2, 0x40, 0xc9,
-	0x29, 0x54, 0xe3, 0x51, 0x55, 0x8c, 0x92, 0xa2, 0x1b, 0xa6, 0xc2, 0x76, 0x33, 0x20, 0x69, 0x4c,
-	0x27, 0x3a, 0x61, 0x1f, 0x65, 0xe7, 0x93, 0x58, 0x9d, 0xd4, 0x09, 0xd1, 0x0b, 0x9a, 0xac, 0x94,
-	0x0c, 0x59, 0x31, 0x4d, 0x62, 0xb3, 0x10, 0x2a, 0x9e, 0xc6, 0xbd, 0xf8, 0x2e, 0x72, 0x9e, 0x18,
-	0x2e, 0x66, 0x32, 0x4c, 0x85, 0x2f, 0x63, 0xbe, 0x7f, 0x9c, 0xef, 0xcf, 0xf2, 0x34, 0x84, 0x32,
-	0xfe, 0x28, 0xaa, 0x14, 0x0d, 0x93, 0xc8, 0xec, 0x2f, 0x5f, 0x4a, 0x8c, 0x01, 0xbe, 0xe5, 0x68,
-	0xba, 0xa9, 0x58, 0x4a, 0x91, 0x66, 0xb4, 0xfd, 0xb2, 0x46, 0xed, 0xc4, 0x5d, 0x38, 0xeb, 0x5b,
-	0xa5, 0x25, 0x62, 0x52, 0x0d, 0x6f, 0xc2, 0x50, 0x89, 0xad, 0xc4, 0xd0, 0x34, 0x9a, 0x3b, 0xbd,
-	0x34, 0x93, 0x0c, 0x29, 0x5c, 0x92, 0x07, 0xa7, 0x86, 0x9f, 0xfc, 0x32, 0x35, 0xf0, 0xd5, 0x1f,
-	0xdf, 0x5c, 0x44, 0x19, 0x11, 0x9d, 0xa8, 0xc0, 0x79, 0x06, 0xff, 0x8e, 0x52, 0x30, 0x54, 0xc5,
-	0x26, 0xd6, 0xba, 0x27, 0xfe, 0x2d, 0x73, 0x97, 0x88, 0x3c, 0xf0, 0x36, 0x44, 0x0f, 0xdc, 0x3d,
-	0x59, 0x45, 0x55, 0x2d, 0x8d, 0x72, 0xee, 0xe1, 0xd4, 0x4b, 0xcf, 0x1e, 0x2f, 0x9c, 0x13, 0xf4,
-	0x55, 0x9c, 0x35, 0xbe, 0xe5, 0xb6, 0x6d, 0x19, 0xa6, 0x9e, 0x19, 0x3d, 0xa8, 0x5b, 0x4f, 0xfc,
-	0x1d, 0x81, 0x0b, 0xad, 0x98, 0x85, 0xd6, 0x2d, 0x18, 0x25, 0x25, 0xcd, 0xea, 0x8e, 0x79, 0xc4,
-	0x0d, 0x15, 0xcb, 0xf8, 0x01, 0x82, 0x28, 0xd5, 0x0a, 0xbb, 0xd9, 0x1c, 0x31, 0xd5, 0xac, 0xa5,
-	0x55, 0x14, 0x4b, 0xa5, 0xb1, 0xc8, 0xf4, 0x89, 0xb9, 0xd3, 0x4b, 0x93, 0x6e, 0x15, 0x9d, 0x09,
-	0xa8, 0x56, 0x6f, 0x5d, 0xcb, 0xa7, 0x89, 0x61, 0xa6, 0xae, 0x38, 0xe5, 0xfb, 0xfa, 0xd7, 0xa9,
-	0x79, 0xdd, 0xb0, 0xf7, 0xca, 0xb9, 0x64, 0x9e, 0x14, 0x45, 0x53, 0xc5, 0xbf, 0x05, 0xaa, 0x7e,
-	0x28, 0xdb, 0x87, 0x25, 0x8d, 0xba, 0x31, 0x94, 0x57, 0x7b, 0xc4, 0x21, 0x4c, 0x11, 0x53, 0xcd,
-	0x70, 0x3a, 0xbc, 0x0f, 0x90, 0x27, 0xc5, 0xa2, 0x41, 0xa9, 0x41, 0xcc, 0xd8, 0x89, 0x36, 0xc8,
-	0x97, 0xbb, 0x20, 0xcf, 0x78, 0x48, 0x12, 0x87, 0x30, 0xeb, 0xaf, 0xf7, 0x8d, 0xb2, 0x4d, 0x6d,
-	0xc5, 0x54, 0x9d, 0x2a, 0xf1, 0xb4, 0xfa, 0xd5, 0xeb, 0x4f, 0x10, 0xcc, 0xb5, 0xe6, 0x16, 0xdd,
-	0xbe, 0x0b, 0xa7, 0xdc, 0xa6, 0xf0, 0xd1, 0xbe, 0x12, 0x3a, 0xda, 0x21, 0x90, 0xde, 0x79, 0x77,
-	0x31, 0x13, 0xfb, 0x30, 0xe5, 0x4f, 0x25, 0x5d, 0x2d, 0x51, 0xbf, 0xe4, 0x3f, 0x42, 0x30, 0xdd,
-	0x9c, 0x53, 0xc8, 0xde, 0xf5, 0x4d, 0x04, 0x57, 0xbe, 0xda, 0x9e, 0xf2, 0xb5, 0x7c, 0xbe, 0x5c,
-	0x2c, 0x17, 0x14, 0x5b, 0x53, 0x6b, 0xc0, 0x5e, 0xf1, 0xde, 0x31, 0x78, 0x14, 0x81, 0x49, 0x7f,
-	0x32, 0xb7, 0x0b, 0x0a, 0xdd, 0xd3, 0xfa, 0xd5, 0x7c, 0x3c, 0x0b, 0x23, 0xd4, 0x56, 0x2c, 0xdb,
-	0x30, 0xf5, 0xec, 0x9e, 0x66, 0xe8, 0x7b, 0x76, 0x2c, 0x32, 0x8d, 0xe6, 0x06, 0x33, 0x2f, 0xb8,
-	0xcb, 0xd7, 0xd8, 0x2a, 0x9e, 0x81, 0x33, 0x1a, 0x6b, 0x9f, 0xbb, 0xed, 0x04, 0xdb, 0xf6, 0x7f,
-	0xbe, 0x28, 0x36, 0x6d, 0x02, 0xd4, 0xae, 0xfa, 0xd8, 0x20, 0x2b, 0xd3, 0x05, 0xdf, 0xc1, 0xe1,
-	0x6f, 0x93, 0xda, 0xcd, 0xa7, 0x6b, 0x42, 0x59, 0xc6, 0x13, 0xb9, 0x32, 0xf8, 0xf0, 0xcb, 0xa9,
-	0x81, 0xc4, 0x77, 0x08, 0xce, 0x35, 0x29, 0x86, 0x68, 0xcb, 0xdb, 0x70, 0x8a, 0xf2, 0xa5, 0x18,
-	0x62, 0xa7, 0xf4, 0x52, 0x7b, 0x3d, 0x61, 0x38, 0x1b, 0x07, 0x9a, 0x69, 0xfb, 0xa6, 0x50, 0x60,
-	0xe1, 0x37, 0x7d, 0x32, 0x22, 0x4c, 0xc6, 0x6c, 0x4b, 0x19, 0x3c, 0x27, 0xaf, 0x8e, 0xc4, 0xf7,
-	0xae, 0x82, 0x75, 0xad, 0xa0, 0xe9, 0x6c, 0xad, 0xee, 0x30, 0x6f, 0x40, 0x54, 0xe5, 0xcf, 0x1a,
-	0xfa, 0x19, 0x7b, 0xf6, 0x78, 0x61, 0x4c, 0x90, 0xd6, 0xb5, 0xb1, 0x1a, 0xe2, 0xb6, 0x31, 0x70,
-	0x2c, 0x22, 0x5d, 0x8f, 0xc5, 0xca, 0xff, 0x9c, 0x06, 0x3c, 0x77, 0x9a, 0xf0, 0x19, 0x82, 0x78,
-	0x33, 0x09, 0xa2, 0x0b, 0x25, 0xef, 0x9d, 0xd0, 0xcf, 0x8b, 0xba, 0x7a, 0x4d, 0x94, 0x21, 0x51,
-	0x97, 0xd3, 0x1d, 0x62, 0x2b, 0x85, 0xbe, 0xd4, 0xd6, 0x53, 0x8b, 0x7f, 0x10, 0xcc, 0x84, 0xf2,
-	0x8a, 0x82, 0xbc, 0x5f, 0x5f, 0x90, 0xcb, 0xa1, 0x63, 0x59, 0x43, 0x5b, 0x77, 0xb9, 0x39, 0x62,
-	0xd0, 0x15, 0x89, 0x0b, 0x70, 0xd2, 0x76, 0x48, 0xfb, 0xfc, 0x52, 0xe4, 0x24, 0x09, 0x4b, 0x5c,
-	0xc8, 0xd5, 0xcc, 0xaa, 0x23, 0xd4, 0xbf, 0x32, 0x6f, 0x89, 0x0b, 0x39, 0x90, 0x53, 0x94, 0x38,
-	0x0e, 0x50, 0x1d, 0x5a, 0x5e, 0xe5, 0xe1, 0x8c, 0x67, 0xc5, 0x83, 0x56, 0x81, 0x97, 0xfd, 0x68,
-	0x3b, 0x86, 0xbd, 0xa7, 0x5a, 0x4a, 0x45, 0x10, 0xf7, 0x4d, 0xc6, 0x81, 0x30, 0x6f, 0xcd, 0x89,
-	0x85, 0x96, 0x34, 0x8c, 0x56, 0xc4, 0xa3, 0xb6, 0x89, 0x47, 0x2a, 0x7e, 0x30, 0x0f, 0xef, 0x04,
-	0x8c, 0x33, 0x5e, 0xe7, 0x6d, 0x53, 0x36, 0x0d, 0xfb, 0xf0, 0x26, 0x21, 0x05, 0xd7, 0xb0, 0x3e,
-	0x44, 0x20, 0x05, 0x3d, 0x15, 0xa9, 0x7c, 0x00, 0x83, 0x25, 0x42, 0x0a, 0x7d, 0x3e, 0xc7, 0x8c,
-	0x63, 0xe9, 0x87, 0x28, 0x9c, 0x64, 0xa9, 0xe0, 0x2f, 0x10, 0x0c, 0x71, 0x13, 0x8c, 0xe5, 0xd0,
-	0x93, 0xd2, 0xe8, 0xc0, 0xa5, 0x4b, 0xed, 0x07, 0x70, 0x8d, 0x89, 0xf9, 0x07, 0x3f, 0xfe, 0xfe,
-	0x79, 0xe4, 0x3c, 0x9e, 0x91, 0xc3, 0xbe, 0x30, 0x70, 0x07, 0x8e, 0xff, 0x44, 0x30, 0xde, 0xd4,
-	0x03, 0xe3, 0x54, 0x6b, 0xf2, 0x56, 0xd6, 0x5d, 0x4a, 0xf7, 0x84, 0x21, 0x34, 0xa5, 0x99, 0xa6,
-	0xab, 0x78, 0x35, 0x54, 0x53, 0xed, 0x7c, 0xc8, 0xf7, 0x1a, 0x5e, 0x17, 0xf7, 0xf1, 0xc7, 0x11,
-	0x98, 0x08, 0x31, 0x6c, 0x78, 0xbd, 0x83, 0x4c, 0x9b, 0xda, 0x57, 0x69, 0xa3, 0x47, 0x14, 0xa1,
-	0x78, 0x87, 0x29, 0xbe, 0x85, 0x6f, 0xf4, 0xa0, 0x58, 0x26, 0x35, 0x7c, 0xf7, 0xbb, 0x06, 0x3e,
-	0x42, 0x70, 0x36, 0xc0, 0x0a, 0xe2, 0xd7, 0x3a, 0xc8, 0xbb, 0xc1, 0xb5, 0x4a, 0x57, 0xbb, 0x8c,
-	0x16, 0x6a, 0xb7, 0x99, 0xda, 0x6b, 0x78, 0xb3, 0x17, 0xb5, 0x35, 0x9f, 0x89, 0x7f, 0x42, 0x30,
-	0x5a, 0xef, 0xaa, 0xf0, 0xab, 0x1d, 0xe4, 0xe8, 0xb7, 0xa5, 0xd2, 0x4a, 0x37, 0xa1, 0x42, 0xdb,
-	0x75, 0xa6, 0x6d, 0x03, 0xa7, 0x7b, 0xd1, 0xe6, 0x5a, 0xb7, 0xbf, 0x10, 0x44, 0x1b, 0x9c, 0x0a,
-	0x6e, 0x23, 0xbd, 0x66, 0x0e, 0x4d, 0x5a, 0xed, 0x2a, 0x56, 0x68, 0xcb, 0x32, 0x6d, 0xef, 0xe2,
-	0x9d, 0x50, 0x6d, 0xd5, 0x97, 0x08, 0x95, 0xef, 0x35, 0xbc, 0x83, 0xee, 0xcb, 0x62, 0x32, 0x03,
-	0xcf, 0xec, 0x73, 0x04, 0x2f, 0x06, 0xbb, 0x11, 0xfc, 0x7a, 0x27, 0x89, 0x07, 0xf8, 0x27, 0xe9,
-	0x8d, 0xee, 0x01, 0x3a, 0x6a, 0x6d, 0x7b, 0xf2, 0xd9, 0xc1, 0x0c, 0xb0, 0x04, 0xed, 0x1c, 0xcc,
-	0xe6, 0xee, 0xa5, 0x9d, 0x83, 0x19, 0xe2, 0x43, 0xda, 0x3c, 0x98, 0x2d, 0x14, 0xd6, 0x66, 0x1b,
-	0xff, 0x8b, 0x20, 0xd6, 0xcc, 0x30, 0xe0, 0xb5, 0x0e, 0x72, 0x0d, 0x76, 0x39, 0x52, 0xaa, 0x17,
-	0x08, 0xa1, 0xf9, 0x0e, 0xd3, 0xbc, 0x8d, 0xb7, 0x7a, 0xd1, 0x5c, 0xef, 0x78, 0xf0, 0xb7, 0x08,
-	0xce, 0xf8, 0x4c, 0x09, 0xbe, 0xdc, 0x3a, 0xd7, 0x20, 0x8f, 0x23, 0xbd, 0xd2, 0x71, 0x9c, 0x10,
-	0xb6, 0xcc, 0x84, 0x2d, 0xe0, 0xf9, 0x50, 0x61, 0x79, 0x37, 0x36, 0xeb, 0xd8, 0x98, 0xd4, 0xf5,
-	0x27, 0x47, 0x71, 0xf4, 0xf4, 0x28, 0x8e, 0x7e, 0x3b, 0x8a, 0xa3, 0x4f, 0x8f, 0xe3, 0x03, 0x4f,
-	0x8f, 0xe3, 0x03, 0x3f, 0x1f, 0xc7, 0x07, 0xde, 0x5b, 0x0c, 0x35, 0x46, 0x1f, 0xf9, 0xd1, 0x99,
-	0x4f, 0xca, 0x0d, 0xb1, 0x1f, 0x1b, 0x97, 0xff, 0x0b, 0x00, 0x00, 0xff, 0xff, 0x0e, 0x2b, 0x1c,
-	0xf2, 0x92, 0x15, 0x00, 0x00,
+	// 1566 bytes of a gzipped FileDescriptorProto
+	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xcc, 0x59, 0x4f, 0x70, 0x14, 0x45,
+	0x17, 0x4f, 0x6f, 0x42, 0xf8, 0xf2, 0x80, 0x2f, 0x49, 0xc3, 0x07, 0x9b, 0x01, 0x36, 0x61, 0xf2,
+	0x41, 0x52, 0x50, 0xd9, 0x81, 0xf0, 0x7d, 0x80, 0x20, 0x42, 0x36, 0x09, 0x62, 0x81, 0xfc, 0xd9,
+	0xa0, 0x14, 0x2a, 0xb5, 0x35, 0xbb, 0x33, 0xd9, 0x8c, 0xee, 0x4e, 0x6f, 0x66, 0x66, 0x13, 0x53,
+	0x14, 0x07, 0xb1, 0x2c, 0x91, 0x13, 0x85, 0x17, 0xcb, 0x93, 0x47, 0xcb, 0x13, 0x07, 0xbc, 0x78,
+	0xd1, 0x9b, 0x1c, 0x29, 0xac, 0xb2, 0x2c, 0x0f, 0x6a, 0x05, 0xab, 0xc0, 0x83, 0x5e, 0x3c, 0x78,
+	0xd4, 0x9a, 0xee, 0x9e, 0xd9, 0x99, 0xdd, 0x99, 0xd9, 0xd9, 0x5d, 0xb7, 0xca, 0x0b, 0x84, 0x9e,
+	0x7e, 0xef, 0xf7, 0x7e, 0xef, 0x75, 0xf7, 0x7b, 0xbf, 0x00, 0x13, 0x05, 0x62, 0x96, 0x89, 0x29,
+	0x29, 0x9a, 0x69, 0x19, 0x5a, 0xbe, 0x6a, 0x69, 0x44, 0x97, 0x56, 0x0e, 0xe5, 0x55, 0x4b, 0x3e,
+	0x24, 0x2d, 0x57, 0x55, 0x63, 0x2d, 0x5d, 0x31, 0x88, 0x45, 0xf0, 0x4e, 0xb6, 0x31, 0xed, 0xdd,
+	0x98, 0xe6, 0x1b, 0x85, 0xfd, 0xdc, 0x4b, 0x5e, 0x36, 0x55, 0x66, 0xe5, 0xfa, 0xa8, 0xc8, 0x45,
+	0x4d, 0x97, 0xe9, 0x6e, 0xea, 0x48, 0xd8, 0x56, 0x24, 0x45, 0x42, 0x7f, 0x94, 0xec, 0x9f, 0xf8,
+	0xea, 0xae, 0x22, 0x21, 0xc5, 0x92, 0x2a, 0xc9, 0x15, 0x4d, 0x92, 0x75, 0x9d, 0x58, 0xd4, 0xc4,
+	0xe4, 0x5f, 0x53, 0x5e, 0xff, 0x8e, 0xe7, 0x02, 0xd1, 0x1c, 0x9f, 0xe9, 0x28, 0x16, 0xbe, 0x88,
+	0xd9, 0xfe, 0x11, 0xb6, 0x3f, 0xc7, 0xc2, 0xe0, 0xcc, 0xd8, 0xa7, 0x61, 0xb9, 0xac, 0xe9, 0x44,
+	0xa2, 0x7f, 0xb2, 0x25, 0x71, 0x1b, 0xe0, 0xcb, 0x36, 0xa7, 0x4b, 0xb2, 0x21, 0x97, 0xcd, 0xac,
+	0xba, 0x5c, 0x55, 0x4d, 0x4b, 0xbc, 0x0e, 0x5b, 0x7d, 0xab, 0x66, 0x85, 0xe8, 0xa6, 0x8a, 0xcf,
+	0x40, 0x7f, 0x85, 0xae, 0x24, 0xd1, 0x18, 0x9a, 0xdc, 0x34, 0x3d, 0x9e, 0x8e, 0x48, 0x5c, 0x9a,
+	0x19, 0x67, 0x06, 0x1e, 0xfe, 0x30, 0xda, 0xf3, 0xe9, 0xd3, 0xfb, 0xfb, 0x51, 0x96, 0x5b, 0x8b,
+	0xab, 0xb0, 0x97, 0xba, 0x7f, 0x55, 0x2e, 0x69, 0x8a, 0x6c, 0x11, 0x63, 0xce, 0x63, 0xff, 0x92,
+	0xbe, 0x48, 0x78, 0x1c, 0xf8, 0x02, 0x0c, 0xaf, 0x38, 0x7b, 0x72, 0xb2, 0xa2, 0x18, 0xaa, 0xc9,
+	0xb0, 0x07, 0x32, 0x7b, 0x1e, 0x3f, 0x98, 0xda, 0xcd, 0xe1, 0x5d, 0x3f, 0x33, 0x6c, 0xcb, 0x82,
+	0x65, 0x68, 0x7a, 0x31, 0x3b, 0xb4, 0x52, 0xb7, 0x2e, 0xfe, 0x96, 0x80, 0x7d, 0xcd, 0x90, 0x39,
+	0xd7, 0xf3, 0x30, 0x44, 0x2a, 0xaa, 0xd1, 0x1e, 0xf2, 0xa0, 0x63, 0xca, 0x97, 0xf1, 0x2d, 0x04,
+	0xc3, 0xa6, 0x5a, 0x5a, 0xcc, 0xe5, 0x89, 0xae, 0xe4, 0x0c, 0x75, 0x55, 0x36, 0x14, 0x33, 0x99,
+	0x18, 0xeb, 0x9d, 0xdc, 0x34, 0xbd, 0xcb, 0xc9, 0xa2, 0x7d, 0x02, 0xdc, 0xec, 0xcd, 0xa9, 0x85,
+	0x59, 0xa2, 0xe9, 0x99, 0x63, 0x76, 0xfa, 0x3e, 0xfb, 0x71, 0xf4, 0x40, 0x51, 0xb3, 0x96, 0xaa,
+	0xf9, 0x74, 0x81, 0x94, 0x79, 0x51, 0xf9, 0x5f, 0x53, 0xa6, 0xf2, 0x96, 0x64, 0xad, 0x55, 0x54,
+	0xd3, 0xb1, 0x31, 0x59, 0xb6, 0x07, 0x6d, 0xc0, 0x0c, 0xd1, 0x95, 0x2c, 0x83, 0xc3, 0xcb, 0x00,
+	0x05, 0x52, 0x2e, 0x6b, 0xa6, 0xa9, 0x11, 0x3d, 0xd9, 0x1b, 0x03, 0xfc, 0x70, 0x1b, 0xe0, 0x59,
+	0x0f, 0x88, 0xb8, 0x06, 0x13, 0xfe, 0x7c, 0x5f, 0xac, 0x5a, 0xa6, 0x25, 0xeb, 0x8a, 0x9d, 0x25,
+	0x16, 0x56, 0xb7, 0x6a, 0xfd, 0x01, 0x82, 0xc9, 0xe6, 0xd8, 0xbc, 0xda, 0xd7, 0x61, 0xa3, 0x53,
+	0x14, 0x76, 0xb4, 0x8f, 0x45, 0x1e, 0xed, 0x08, 0x97, 0xde, 0xf3, 0xee, 0xf8, 0x14, 0x97, 0x61,
+	0xd4, 0x1f, 0xca, 0xac, 0x9b, 0xa2, 0x6e, 0xd1, 0xbf, 0x83, 0x60, 0x2c, 0x1c, 0x93, 0xd3, 0x5e,
+	0xf4, 0x9d, 0x08, 0xc6, 0xfc, 0x44, 0x3c, 0xe6, 0x33, 0x85, 0x42, 0xb5, 0x5c, 0x2d, 0xc9, 0x96,
+	0xaa, 0xd4, 0x1c, 0x7b, 0xc9, 0x7b, 0x8f, 0xc1, 0x9d, 0x04, 0xec, 0xf2, 0x07, 0xb3, 0x50, 0x92,
+	0xcd, 0x25, 0xb5, 0x5b, 0xc5, 0xc7, 0x13, 0x30, 0x68, 0x5a, 0xb2, 0x61, 0x69, 0x7a, 0x31, 0xb7,
+	0xa4, 0x6a, 0xc5, 0x25, 0x2b, 0x99, 0x18, 0x43, 0x93, 0x7d, 0xd9, 0x7f, 0x3b, 0xcb, 0x67, 0xe9,
+	0x2a, 0x1e, 0x87, 0x2d, 0x2a, 0x2d, 0x9f, 0xb3, 0xad, 0x97, 0x6e, 0xdb, 0xcc, 0x16, 0xf9, 0xa6,
+	0x33, 0x00, 0xb5, 0xa7, 0x3e, 0xd9, 0x47, 0xd3, 0xb4, 0xcf, 0x77, 0x71, 0x58, 0x37, 0xa9, 0xbd,
+	0x7c, 0x45, 0x95, 0x33, 0xcb, 0x7a, 0x2c, 0x8f, 0xf7, 0xdd, 0xfe, 0x64, 0xb4, 0x47, 0xfc, 0x12,
+	0xc1, 0xee, 0x90, 0x64, 0xf0, 0xb2, 0xbc, 0x02, 0x1b, 0x4d, 0xb6, 0x94, 0x44, 0xf4, 0x96, 0x1e,
+	0x8c, 0x57, 0x13, 0xea, 0x67, 0x7e, 0x45, 0xd5, 0x2d, 0xdf, 0x29, 0xe4, 0xbe, 0xf0, 0x8b, 0x3e,
+	0x1a, 0x09, 0x4a, 0x63, 0xa2, 0x29, 0x0d, 0x16, 0x93, 0x97, 0x87, 0xf8, 0x95, 0xc3, 0x60, 0x4e,
+	0x2d, 0xa9, 0x45, 0xba, 0x56, 0x77, 0x99, 0xe7, 0x61, 0x58, 0x61, 0xdf, 0x1a, 0xea, 0x99, 0x7c,
+	0xfc, 0x60, 0x6a, 0x1b, 0x07, 0xad, 0x2b, 0xa3, 0x6b, 0xe2, 0x94, 0x31, 0xf0, 0x58, 0x24, 0xda,
+	0x3e, 0x16, 0xc7, 0xff, 0x65, 0x17, 0xe0, 0x99, 0x5d, 0x84, 0x7b, 0x08, 0x52, 0x61, 0x14, 0x78,
+	0x15, 0x2a, 0xde, 0x37, 0xa1, 0x9b, 0x0f, 0xb5, 0xfb, 0x4c, 0x54, 0x41, 0xac, 0x8b, 0xe9, 0x0a,
+	0xb1, 0xe4, 0x52, 0x57, 0x72, 0xeb, 0xc9, 0xc5, 0x7b, 0xbd, 0x30, 0x1e, 0x89, 0xcb, 0x13, 0xf2,
+	0x7a, 0x7d, 0x42, 0x8e, 0x44, 0x1e, 0xcb, 0x9a, 0xb7, 0x39, 0x07, 0x9b, 0x79, 0x0c, 0x7a, 0x22,
+	0x71, 0x09, 0x36, 0x58, 0x36, 0x68, 0x97, 0x9b, 0x22, 0x03, 0xc1, 0xf7, 0x10, 0x0c, 0x14, 0x4a,
+	0xb2, 0x56, 0x96, 0xf3, 0x25, 0x95, 0xb7, 0xc2, 0x91, 0x40, 0x48, 0x8a, 0x77, 0x8d, 0xe3, 0x4d,
+	0xc6, 0xc0, 0xa3, 0x60, 0xdf, 0x3f, 0x98, 0x1a, 0xac, 0x7d, 0x19, 0x3b, 0x98, 0xfe, 0xff, 0x91,
+	0x8f, 0x9f, 0xde, 0xdf, 0xbf, 0xd9, 0xce, 0x43, 0x61, 0x2d, 0x57, 0xa8, 0x05, 0x54, 0x0b, 0x43,
+	0x34, 0x78, 0x97, 0x70, 0xd3, 0xe5, 0x9e, 0xeb, 0xee, 0xd5, 0xfe, 0x3c, 0xef, 0x12, 0x81, 0x98,
+	0xbc, 0xee, 0x29, 0x00, 0xf7, 0x26, 0xb1, 0xd2, 0x0f, 0x64, 0x3d, 0x2b, 0x1e, 0x6f, 0xab, 0xf0,
+	0x5f, 0xbf, 0xb7, 0xab, 0x9a, 0xb5, 0xa4, 0x18, 0xf2, 0x2a, 0x07, 0xee, 0x1a, 0x8d, 0x15, 0x3e,
+	0x51, 0x86, 0x03, 0x73, 0x2e, 0xb3, 0x30, 0xb4, 0xca, 0x3f, 0xc5, 0x06, 0x1e, 0x5c, 0xf5, 0x3b,
+	0xf3, 0xe0, 0xee, 0x84, 0x11, 0x8a, 0x6b, 0xb7, 0xc0, 0xaa, 0xae, 0x59, 0x6b, 0x97, 0x08, 0x29,
+	0x39, 0x53, 0xf4, 0x6d, 0x04, 0x42, 0xd0, 0x57, 0x1e, 0xca, 0x9b, 0xd0, 0x57, 0x21, 0xa4, 0xd4,
+	0xe5, 0xc7, 0x85, 0x62, 0x88, 0x77, 0x51, 0xfd, 0xe0, 0x7b, 0x56, 0x33, 0x2d, 0x62, 0x68, 0x85,
+	0x86, 0xe7, 0xe5, 0xef, 0x6e, 0xc5, 0xdb, 0xa1, 0xbf, 0xa2, 0x1a, 0x1a, 0x51, 0x78, 0x07, 0xe6,
+	0xff, 0x12, 0xdf, 0x47, 0xf5, 0xb3, 0x61, 0x40, 0x48, 0x3c, 0x55, 0x6f, 0xd4, 0x8f, 0x67, 0x47,
+	0xe3, 0x35, 0xc4, 0x06, 0x8f, 0x81, 0xd3, 0x59, 0x95, 0x3f, 0x7f, 0xb5, 0x49, 0xa9, 0x6a, 0x18,
+	0xaa, 0x6e, 0x75, 0x79, 0x40, 0x7d, 0x07, 0xf1, 0xdb, 0x12, 0x8a, 0xcb, 0xd9, 0x5f, 0xab, 0x67,
+	0xff, 0xbf, 0x78, 0xec, 0xfd, 0xee, 0x02, 0xa9, 0x7f, 0x81, 0x60, 0x8f, 0xff, 0xe2, 0x2c, 0xf0,
+	0xf9, 0xc8, 0x2b, 0xc3, 0xfe, 0x99, 0xdd, 0xdc, 0xbe, 0x5f, 0x62, 0x54, 0xf0, 0x3c, 0x7d, 0x79,
+	0xd8, 0xe2, 0xce, 0x82, 0x9a, 0xbe, 0x48, 0x78, 0x12, 0xa7, 0xe3, 0x34, 0x2f, 0xbf, 0x4b, 0x6f,
+	0x0a, 0x37, 0x9b, 0x9e, 0x0f, 0xd3, 0x5f, 0xef, 0x80, 0x0d, 0x34, 0x14, 0xfc, 0x11, 0x82, 0x7e,
+	0xa6, 0x7c, 0xb1, 0x14, 0x89, 0xd0, 0x28, 0xbb, 0x85, 0x83, 0xf1, 0x0d, 0x18, 0x37, 0xf1, 0xc0,
+	0xad, 0x6f, 0x7e, 0xfe, 0x30, 0xb1, 0x17, 0x8f, 0x4b, 0x51, 0xbf, 0x25, 0x60, 0xb2, 0x1b, 0xff,
+	0x82, 0x60, 0x24, 0x54, 0xf8, 0xe2, 0x4c, 0x73, 0xf0, 0x66, 0x7a, 0x5d, 0x98, 0xed, 0xc8, 0x07,
+	0xe7, 0x34, 0x4b, 0x39, 0x9d, 0xc4, 0x27, 0x22, 0x39, 0xd5, 0xfa, 0x8f, 0x74, 0xa3, 0xe1, 0x54,
+	0xdd, 0xc4, 0xef, 0x26, 0x60, 0x67, 0x84, 0x4a, 0xc3, 0x73, 0x2d, 0x44, 0x1a, 0xaa, 0x59, 0x85,
+	0xf9, 0x0e, 0xbd, 0x70, 0xc6, 0x57, 0x29, 0xe3, 0xcb, 0xf8, 0x62, 0x07, 0x8c, 0x25, 0x52, 0xf3,
+	0xef, 0xfc, 0x82, 0x01, 0xaf, 0x23, 0xd8, 0x1a, 0xa0, 0xff, 0xf0, 0xf3, 0x2d, 0xc4, 0xdd, 0x20,
+	0x55, 0x85, 0x93, 0x6d, 0x5a, 0x73, 0xb6, 0x17, 0x28, 0xdb, 0xb3, 0xf8, 0x4c, 0x27, 0x6c, 0x6b,
+	0xe2, 0x12, 0x7f, 0x8b, 0x60, 0xa8, 0x5e, 0x4a, 0xe1, 0xe7, 0x5a, 0x88, 0xd1, 0xaf, 0x45, 0x85,
+	0xe3, 0xed, 0x98, 0x72, 0x6e, 0xe7, 0x28, 0xb7, 0x79, 0x3c, 0xdb, 0x09, 0x37, 0x47, 0xaf, 0xfd,
+	0x8a, 0x60, 0xb8, 0x41, 0x9e, 0xe0, 0x18, 0xe1, 0x85, 0xc9, 0x32, 0xe1, 0x44, 0x5b, 0xb6, 0x9c,
+	0x5b, 0x8e, 0x72, 0xbb, 0x86, 0xaf, 0x46, 0x72, 0x73, 0x5f, 0x7d, 0x53, 0xba, 0xd1, 0xd0, 0x34,
+	0x6e, 0x4a, 0xfc, 0x64, 0x06, 0xde, 0xd9, 0x67, 0x08, 0xb6, 0x07, 0x4b, 0x10, 0x7c, 0xaa, 0x95,
+	0xc0, 0x03, 0x44, 0x93, 0x70, 0xba, 0x7d, 0x07, 0x2d, 0x95, 0x36, 0x1e, 0x7d, 0x7a, 0x31, 0x03,
+	0x46, 0xee, 0x38, 0x17, 0x33, 0x5c, 0x1d, 0xc4, 0xb9, 0x98, 0x11, 0x73, 0x7e, 0xcc, 0x8b, 0xd9,
+	0x84, 0x61, 0xed, 0x6c, 0xe3, 0x3f, 0x10, 0x24, 0xc3, 0x06, 0x72, 0x3c, 0xd3, 0x42, 0xac, 0xc1,
+	0x2a, 0x42, 0xc8, 0x74, 0xe2, 0x82, 0x73, 0xbe, 0x42, 0x39, 0x5f, 0xc0, 0xe7, 0x3b, 0xe1, 0x5c,
+	0xaf, 0x28, 0xf0, 0xe7, 0x08, 0xb6, 0xf8, 0x86, 0x7e, 0x7c, 0xa4, 0x79, 0xac, 0x41, 0x1a, 0x42,
+	0x38, 0xda, 0xb2, 0x1d, 0x27, 0x76, 0x98, 0x12, 0x9b, 0xc2, 0x07, 0x22, 0x89, 0x15, 0x1c, 0xdb,
+	0x9c, 0x2d, 0x13, 0xf0, 0xed, 0x04, 0x08, 0xe1, 0xc3, 0x33, 0x6e, 0xa5, 0xbd, 0x87, 0xe9, 0x0b,
+	0x61, 0xae, 0x33, 0x27, 0x2d, 0x3d, 0x46, 0x4d, 0x1e, 0xda, 0x25, 0xd7, 0x7d, 0xce, 0x7d, 0x97,
+	0x98, 0x3a, 0xb9, 0x89, 0x7f, 0x47, 0xb0, 0x23, 0x64, 0x92, 0xc6, 0xa7, 0x5b, 0x69, 0x80, 0x41,
+	0x5a, 0x42, 0x98, 0xe9, 0xc0, 0x03, 0xcf, 0xc0, 0x02, 0xcd, 0xc0, 0xcb, 0xf8, 0x5c, 0x47, 0x6d,
+	0x94, 0xf9, 0x76, 0x07, 0x86, 0x3f, 0x11, 0xfc, 0x27, 0x70, 0xf4, 0xc5, 0x2f, 0xb4, 0x70, 0xd9,
+	0x02, 0x34, 0x84, 0x70, 0xaa, 0x6d, 0x7b, 0xce, 0x57, 0xa5, 0x7c, 0x73, 0xf8, 0x7a, 0x27, 0x37,
+	0xd5, 0x27, 0x04, 0x82, 0x32, 0x92, 0x39, 0xf7, 0x70, 0x3d, 0x85, 0x1e, 0xad, 0xa7, 0xd0, 0x4f,
+	0xeb, 0x29, 0x74, 0xf7, 0x49, 0xaa, 0xe7, 0xd1, 0x93, 0x54, 0xcf, 0x77, 0x4f, 0x52, 0x3d, 0xaf,
+	0x1d, 0x8a, 0xd4, 0xde, 0x6f, 0xfb, 0xe3, 0xa1, 0x52, 0x3c, 0xdf, 0x4f, 0xff, 0x93, 0xed, 0xf0,
+	0x5f, 0x01, 0x00, 0x00, 0xff, 0xff, 0xdf, 0x23, 0xf9, 0xc1, 0x8a, 0x1c, 0x00, 0x00,
 }
 
 // Reference imports to suppress errors if they are not otherwise used.
@@ -1095,9 +1433,13 @@ type QueryClient interface {
 	// DelegatorWithdrawAddress queries withdraw address of a delegator.
 	DelegatorWithdrawAddress(ctx context.Context, in *QueryDelegatorWithdrawAddressRequest, opts ...grpc.CallOption) (*QueryDelegatorWithdrawAddressResponse, error)
 	// CommunityPool queries the community pool coins.
-	//
-	// WARNING: This query will fail if an external community pool is used.
 	CommunityPool(ctx context.Context, in *QueryCommunityPoolRequest, opts ...grpc.CallOption) (*QueryCommunityPoolResponse, error)
+	// ValidatorHistoricalRewards queries historical rewards for a validator at a specific period.
+	ValidatorHistoricalRewards(ctx context.Context, in *QueryValidatorHistoricalRewardsRequest, opts ...grpc.CallOption) (*QueryValidatorHistoricalRewardsResponse, error)
+	// ValidatorCurrentRewards queries current rewards for a validator.
+	ValidatorCurrentRewards(ctx context.Context, in *QueryValidatorCurrentRewardsRequest, opts ...grpc.CallOption) (*QueryValidatorCurrentRewardsResponse, error)
+	// DelegatorStartingInfo queries the starting info for a delegator.
+	DelegatorStartingInfo(ctx context.Context, in *QueryDelegatorStartingInfoRequest, opts ...grpc.CallOption) (*QueryDelegatorStartingInfoResponse, error)
 }
 
 type queryClient struct {
@@ -1198,6 +1540,33 @@ func (c *queryClient) CommunityPool(ctx context.Context, in *QueryCommunityPoolR
 	return out, nil
 }
 
+func (c *queryClient) ValidatorHistoricalRewards(ctx context.Context, in *QueryValidatorHistoricalRewardsRequest, opts ...grpc.CallOption) (*QueryValidatorHistoricalRewardsResponse, error) {
+	out := new(QueryValidatorHistoricalRewardsResponse)
+	err := c.cc.Invoke(ctx, "/cosmos.distribution.v1beta1.Query/ValidatorHistoricalRewards", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) ValidatorCurrentRewards(ctx context.Context, in *QueryValidatorCurrentRewardsRequest, opts ...grpc.CallOption) (*QueryValidatorCurrentRewardsResponse, error) {
+	out := new(QueryValidatorCurrentRewardsResponse)
+	err := c.cc.Invoke(ctx, "/cosmos.distribution.v1beta1.Query/ValidatorCurrentRewards", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) DelegatorStartingInfo(ctx context.Context, in *QueryDelegatorStartingInfoRequest, opts ...grpc.CallOption) (*QueryDelegatorStartingInfoResponse, error) {
+	out := new(QueryDelegatorStartingInfoResponse)
+	err := c.cc.Invoke(ctx, "/cosmos.distribution.v1beta1.Query/DelegatorStartingInfo", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // QueryServer is the server API for Query service.
 type QueryServer interface {
 	// Params queries params of the distribution module.
@@ -1220,9 +1589,13 @@ type QueryServer interface {
 	// DelegatorWithdrawAddress queries withdraw address of a delegator.
 	DelegatorWithdrawAddress(context.Context, *QueryDelegatorWithdrawAddressRequest) (*QueryDelegatorWithdrawAddressResponse, error)
 	// CommunityPool queries the community pool coins.
-	//
-	// WARNING: This query will fail if an external community pool is used.
 	CommunityPool(context.Context, *QueryCommunityPoolRequest) (*QueryCommunityPoolResponse, error)
+	// ValidatorHistoricalRewards queries historical rewards for a validator at a specific period.
+	ValidatorHistoricalRewards(context.Context, *QueryValidatorHistoricalRewardsRequest) (*QueryValidatorHistoricalRewardsResponse, error)
+	// ValidatorCurrentRewards queries current rewards for a validator.
+	ValidatorCurrentRewards(context.Context, *QueryValidatorCurrentRewardsRequest) (*QueryValidatorCurrentRewardsResponse, error)
+	// DelegatorStartingInfo queries the starting info for a delegator.
+	DelegatorStartingInfo(context.Context, *QueryDelegatorStartingInfoRequest) (*QueryDelegatorStartingInfoResponse, error)
 }
 
 // UnimplementedQueryServer can be embedded to have forward compatible implementations.
@@ -1258,6 +1631,15 @@ func (*UnimplementedQueryServer) DelegatorWithdrawAddress(ctx context.Context, r
 }
 func (*UnimplementedQueryServer) CommunityPool(ctx context.Context, req *QueryCommunityPoolRequest) (*QueryCommunityPoolResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method CommunityPool not implemented")
+}
+func (*UnimplementedQueryServer) ValidatorHistoricalRewards(ctx context.Context, req *QueryValidatorHistoricalRewardsRequest) (*QueryValidatorHistoricalRewardsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ValidatorHistoricalRewards not implemented")
+}
+func (*UnimplementedQueryServer) ValidatorCurrentRewards(ctx context.Context, req *QueryValidatorCurrentRewardsRequest) (*QueryValidatorCurrentRewardsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ValidatorCurrentRewards not implemented")
+}
+func (*UnimplementedQueryServer) DelegatorStartingInfo(ctx context.Context, req *QueryDelegatorStartingInfoRequest) (*QueryDelegatorStartingInfoResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DelegatorStartingInfo not implemented")
 }
 
 func RegisterQueryServer(s grpc1.Server, srv QueryServer) {
@@ -1444,6 +1826,60 @@ func _Query_CommunityPool_Handler(srv interface{}, ctx context.Context, dec func
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Query_ValidatorHistoricalRewards_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryValidatorHistoricalRewardsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).ValidatorHistoricalRewards(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/cosmos.distribution.v1beta1.Query/ValidatorHistoricalRewards",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).ValidatorHistoricalRewards(ctx, req.(*QueryValidatorHistoricalRewardsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_ValidatorCurrentRewards_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryValidatorCurrentRewardsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).ValidatorCurrentRewards(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/cosmos.distribution.v1beta1.Query/ValidatorCurrentRewards",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).ValidatorCurrentRewards(ctx, req.(*QueryValidatorCurrentRewardsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_DelegatorStartingInfo_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryDelegatorStartingInfoRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).DelegatorStartingInfo(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/cosmos.distribution.v1beta1.Query/DelegatorStartingInfo",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).DelegatorStartingInfo(ctx, req.(*QueryDelegatorStartingInfoRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 var Query_serviceDesc = _Query_serviceDesc
 var _Query_serviceDesc = grpc.ServiceDesc{
 	ServiceName: "cosmos.distribution.v1beta1.Query",
@@ -1488,6 +1924,18 @@ var _Query_serviceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CommunityPool",
 			Handler:    _Query_CommunityPool_Handler,
+		},
+		{
+			MethodName: "ValidatorHistoricalRewards",
+			Handler:    _Query_ValidatorHistoricalRewards_Handler,
+		},
+		{
+			MethodName: "ValidatorCurrentRewards",
+			Handler:    _Query_ValidatorCurrentRewards_Handler,
+		},
+		{
+			MethodName: "DelegatorStartingInfo",
+			Handler:    _Query_DelegatorStartingInfo_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
@@ -1989,6 +2437,20 @@ func (m *QueryDelegationTotalRewardsResponse) MarshalToSizedBuffer(dAtA []byte) 
 	_ = i
 	var l int
 	_ = l
+	if len(m.Claimable) > 0 {
+		for iNdEx := len(m.Claimable) - 1; iNdEx >= 0; iNdEx-- {
+			{
+				size, err := m.Claimable[iNdEx].MarshalToSizedBuffer(dAtA[:i])
+				if err != nil {
+					return 0, err
+				}
+				i -= size
+				i = encodeVarintQuery(dAtA, i, uint64(size))
+			}
+			i--
+			dAtA[i] = 0x1a
+		}
+	}
 	if len(m.Total) > 0 {
 		for iNdEx := len(m.Total) - 1; iNdEx >= 0; iNdEx-- {
 			{
@@ -2199,6 +2661,207 @@ func (m *QueryCommunityPoolResponse) MarshalToSizedBuffer(dAtA []byte) (int, err
 			dAtA[i] = 0xa
 		}
 	}
+	return len(dAtA) - i, nil
+}
+
+func (m *QueryValidatorHistoricalRewardsRequest) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QueryValidatorHistoricalRewardsRequest) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QueryValidatorHistoricalRewardsRequest) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.Period != 0 {
+		i = encodeVarintQuery(dAtA, i, uint64(m.Period))
+		i--
+		dAtA[i] = 0x10
+	}
+	if len(m.ValidatorAddress) > 0 {
+		i -= len(m.ValidatorAddress)
+		copy(dAtA[i:], m.ValidatorAddress)
+		i = encodeVarintQuery(dAtA, i, uint64(len(m.ValidatorAddress)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *QueryValidatorHistoricalRewardsResponse) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QueryValidatorHistoricalRewardsResponse) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QueryValidatorHistoricalRewardsResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	{
+		size, err := m.Rewards.MarshalToSizedBuffer(dAtA[:i])
+		if err != nil {
+			return 0, err
+		}
+		i -= size
+		i = encodeVarintQuery(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0xa
+	return len(dAtA) - i, nil
+}
+
+func (m *QueryValidatorCurrentRewardsRequest) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QueryValidatorCurrentRewardsRequest) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QueryValidatorCurrentRewardsRequest) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if len(m.ValidatorAddress) > 0 {
+		i -= len(m.ValidatorAddress)
+		copy(dAtA[i:], m.ValidatorAddress)
+		i = encodeVarintQuery(dAtA, i, uint64(len(m.ValidatorAddress)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *QueryValidatorCurrentRewardsResponse) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QueryValidatorCurrentRewardsResponse) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QueryValidatorCurrentRewardsResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	{
+		size, err := m.Rewards.MarshalToSizedBuffer(dAtA[:i])
+		if err != nil {
+			return 0, err
+		}
+		i -= size
+		i = encodeVarintQuery(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0xa
+	return len(dAtA) - i, nil
+}
+
+func (m *QueryDelegatorStartingInfoRequest) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QueryDelegatorStartingInfoRequest) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QueryDelegatorStartingInfoRequest) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if len(m.ValidatorAddress) > 0 {
+		i -= len(m.ValidatorAddress)
+		copy(dAtA[i:], m.ValidatorAddress)
+		i = encodeVarintQuery(dAtA, i, uint64(len(m.ValidatorAddress)))
+		i--
+		dAtA[i] = 0x12
+	}
+	if len(m.DelegatorAddress) > 0 {
+		i -= len(m.DelegatorAddress)
+		copy(dAtA[i:], m.DelegatorAddress)
+		i = encodeVarintQuery(dAtA, i, uint64(len(m.DelegatorAddress)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *QueryDelegatorStartingInfoResponse) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QueryDelegatorStartingInfoResponse) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QueryDelegatorStartingInfoResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	{
+		size, err := m.StartingInfo.MarshalToSizedBuffer(dAtA[:i])
+		if err != nil {
+			return 0, err
+		}
+		i -= size
+		i = encodeVarintQuery(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0xa
 	return len(dAtA) - i, nil
 }
 
@@ -2424,6 +3087,12 @@ func (m *QueryDelegationTotalRewardsResponse) Size() (n int) {
 			n += 1 + l + sovQuery(uint64(l))
 		}
 	}
+	if len(m.Claimable) > 0 {
+		for _, e := range m.Claimable {
+			l = e.Size()
+			n += 1 + l + sovQuery(uint64(l))
+		}
+	}
 	return n
 }
 
@@ -2502,6 +3171,85 @@ func (m *QueryCommunityPoolResponse) Size() (n int) {
 			n += 1 + l + sovQuery(uint64(l))
 		}
 	}
+	return n
+}
+
+func (m *QueryValidatorHistoricalRewardsRequest) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.ValidatorAddress)
+	if l > 0 {
+		n += 1 + l + sovQuery(uint64(l))
+	}
+	if m.Period != 0 {
+		n += 1 + sovQuery(uint64(m.Period))
+	}
+	return n
+}
+
+func (m *QueryValidatorHistoricalRewardsResponse) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = m.Rewards.Size()
+	n += 1 + l + sovQuery(uint64(l))
+	return n
+}
+
+func (m *QueryValidatorCurrentRewardsRequest) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.ValidatorAddress)
+	if l > 0 {
+		n += 1 + l + sovQuery(uint64(l))
+	}
+	return n
+}
+
+func (m *QueryValidatorCurrentRewardsResponse) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = m.Rewards.Size()
+	n += 1 + l + sovQuery(uint64(l))
+	return n
+}
+
+func (m *QueryDelegatorStartingInfoRequest) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.DelegatorAddress)
+	if l > 0 {
+		n += 1 + l + sovQuery(uint64(l))
+	}
+	l = len(m.ValidatorAddress)
+	if l > 0 {
+		n += 1 + l + sovQuery(uint64(l))
+	}
+	return n
+}
+
+func (m *QueryDelegatorStartingInfoResponse) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = m.StartingInfo.Size()
+	n += 1 + l + sovQuery(uint64(l))
 	return n
 }
 
@@ -3859,6 +4607,40 @@ func (m *QueryDelegationTotalRewardsResponse) Unmarshal(dAtA []byte) error {
 				return err
 			}
 			iNdEx = postIndex
+		case 3:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Claimable", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Claimable = append(m.Claimable, types.Coin{})
+			if err := m.Claimable[len(m.Claimable)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
 			skippy, err := skipQuery(dAtA[iNdEx:])
@@ -4318,6 +5100,552 @@ func (m *QueryCommunityPoolResponse) Unmarshal(dAtA []byte) error {
 			}
 			m.Pool = append(m.Pool, types.DecCoin{})
 			if err := m.Pool[len(m.Pool)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryValidatorHistoricalRewardsRequest) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryValidatorHistoricalRewardsRequest: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryValidatorHistoricalRewardsRequest: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field ValidatorAddress", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.ValidatorAddress = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 2:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Period", wireType)
+			}
+			m.Period = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.Period |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryValidatorHistoricalRewardsResponse) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryValidatorHistoricalRewardsResponse: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryValidatorHistoricalRewardsResponse: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Rewards", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.Rewards.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryValidatorCurrentRewardsRequest) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryValidatorCurrentRewardsRequest: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryValidatorCurrentRewardsRequest: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field ValidatorAddress", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.ValidatorAddress = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryValidatorCurrentRewardsResponse) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryValidatorCurrentRewardsResponse: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryValidatorCurrentRewardsResponse: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Rewards", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.Rewards.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryDelegatorStartingInfoRequest) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryDelegatorStartingInfoRequest: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryDelegatorStartingInfoRequest: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field DelegatorAddress", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.DelegatorAddress = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field ValidatorAddress", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.ValidatorAddress = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryDelegatorStartingInfoResponse) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryDelegatorStartingInfoResponse: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryDelegatorStartingInfoResponse: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field StartingInfo", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.StartingInfo.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
 			iNdEx = postIndex

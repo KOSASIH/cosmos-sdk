@@ -1,12 +1,14 @@
 package simapp
 
 import (
+	"bytes"
 	"encoding/json"
-	"fmt"
 	"testing"
+	"time"
 
 	abci "github.com/cometbft/cometbft/abci/types"
 	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
+	cmttypes "github.com/cometbft/cometbft/types"
 	dbm "github.com/cosmos/cosmos-db"
 	"github.com/cosmos/gogoproto/proto"
 	"github.com/stretchr/testify/require"
@@ -15,15 +17,12 @@ import (
 	"cosmossdk.io/core/address"
 	"cosmossdk.io/core/appmodule"
 	"cosmossdk.io/depinject"
-	"cosmossdk.io/log"
-	"cosmossdk.io/x/evidence"
-	evidencetypes "cosmossdk.io/x/evidence/types"
-	"cosmossdk.io/x/feegrant"
-	feegrantmodule "cosmossdk.io/x/feegrant/module"
-	"cosmossdk.io/x/upgrade"
-	upgradetypes "cosmossdk.io/x/upgrade/types"
+	"cosmossdk.io/log/v2"
 
 	"github.com/cosmos/cosmos-sdk/baseapp"
+	cryptocodec "github.com/cosmos/cosmos-sdk/crypto/codec"
+	"github.com/cosmos/cosmos-sdk/crypto/keys/ed25519"
+	"github.com/cosmos/cosmos-sdk/crypto/keys/secp256k1"
 	"github.com/cosmos/cosmos-sdk/runtime"
 	"github.com/cosmos/cosmos-sdk/testutil/mock"
 	"github.com/cosmos/cosmos-sdk/testutil/network"
@@ -43,20 +42,22 @@ import (
 	distrtypes "github.com/cosmos/cosmos-sdk/x/distribution/types"
 	"github.com/cosmos/cosmos-sdk/x/epochs"
 	epochstypes "github.com/cosmos/cosmos-sdk/x/epochs/types"
+	"github.com/cosmos/cosmos-sdk/x/evidence"
+	evidencetypes "github.com/cosmos/cosmos-sdk/x/evidence/types"
+	"github.com/cosmos/cosmos-sdk/x/feegrant"
+	feegrantmodule "github.com/cosmos/cosmos-sdk/x/feegrant/module"
 	"github.com/cosmos/cosmos-sdk/x/genutil"
 	genutiltypes "github.com/cosmos/cosmos-sdk/x/genutil/types"
 	"github.com/cosmos/cosmos-sdk/x/gov"
 	govtypes "github.com/cosmos/cosmos-sdk/x/gov/types"
-	grouptypes "github.com/cosmos/cosmos-sdk/x/group"   //nolint:staticcheck // deprecated and to be removed
-	group "github.com/cosmos/cosmos-sdk/x/group/module" //nolint:staticcheck // deprecated and to be removed
 	"github.com/cosmos/cosmos-sdk/x/mint"
 	minttypes "github.com/cosmos/cosmos-sdk/x/mint/types"
-	"github.com/cosmos/cosmos-sdk/x/protocolpool"
-	protocolpooltypes "github.com/cosmos/cosmos-sdk/x/protocolpool/types"
 	"github.com/cosmos/cosmos-sdk/x/slashing"
 	slashingtypes "github.com/cosmos/cosmos-sdk/x/slashing/types"
 	"github.com/cosmos/cosmos-sdk/x/staking"
 	stakingtypes "github.com/cosmos/cosmos-sdk/x/staking/types"
+	"github.com/cosmos/cosmos-sdk/x/upgrade"
+	upgradetypes "github.com/cosmos/cosmos-sdk/x/upgrade/types"
 )
 
 func TestSimAppExportAndBlockedAddrs(t *testing.T) {
@@ -80,7 +81,8 @@ func TestSimAppExportAndBlockedAddrs(t *testing.T) {
 		require.True(
 			t,
 			app.BankKeeper.BlockedAddr(addr),
-			fmt.Sprintf("ensure that blocked addresses are properly set in bank keeper: %s should be blocked", acc),
+			"ensure that blocked addresses are properly set in bank keeper: %s should be blocked",
+			acc,
 		)
 	}
 
@@ -94,19 +96,206 @@ func TestSimAppExportAndBlockedAddrs(t *testing.T) {
 	require.NoError(t, err)
 
 	// Making a new app object with the db, so that initchain hasn't been called
-	app2 := NewSimApp(logger.With("instance", "second"), db, nil, true, simtestutil.NewAppOptionsWithFlagHome(t.TempDir()))
+	app2 := NewSimApp(logger.With("instance", "second"), db, true, simtestutil.NewAppOptionsWithFlagHome(t.TempDir()))
 	_, err = app2.ExportAppStateAndValidators(false, []string{}, []string{})
 	require.NoError(t, err, "ExportAppStateAndValidators should not have an error")
+}
+
+func TestSimAppExportImportWithPendingConsensusKeyRotation(t *testing.T) {
+	oldPk := ed25519.GenPrivKey().PubKey()
+	oldCmtPk, err := cryptocodec.ToCmtPubKeyInterface(oldPk)
+	require.NoError(t, err)
+
+	valSet := cmttypes.NewValidatorSet([]*cmttypes.Validator{
+		cmttypes.NewValidator(oldCmtPk, 1),
+	})
+
+	senderPrivKey := secp256k1.GenPrivKey()
+	acc := authtypes.NewBaseAccount(senderPrivKey.PubKey().Address().Bytes(), senderPrivKey.PubKey(), 0, 0)
+	app := SetupWithGenesisValSet(t, valSet, []authtypes.GenesisAccount{acc}, banktypes.Balance{
+		Address: acc.GetAddress().String(),
+		Coins:   sdk.NewCoins(sdk.NewCoin(sdk.DefaultBondDenom, sdk.TokensFromConsensusPower(100, sdk.DefaultPowerReduction))),
+	})
+
+	newPk := ed25519.GenPrivKey().PubKey()
+	ctx := app.NewContextLegacy(true, cmtproto.Header{
+		Height: app.LastBlockHeight(),
+		Time:   time.Unix(100, 0).UTC(),
+	})
+	valAddr := sdk.ValAddress(oldPk.Address())
+	require.NoError(t, app.StakingKeeper.SetConsKeyRotation(ctx, valAddr, oldPk, newPk))
+
+	exported, err := app.ExportAppStateAndValidators(false, nil, nil)
+	require.NoError(t, err)
+	require.Len(t, exported.Validators, 1)
+	require.True(t, bytes.Equal(oldPk.Address().Bytes(), exported.Validators[0].PubKey.Address()))
+
+	reqValidators := make([]abci.ValidatorUpdate, len(exported.Validators))
+	for i, validator := range exported.Validators {
+		pk, err := cryptocodec.FromCmtPubKeyInterface(validator.PubKey)
+		require.NoError(t, err)
+		protoPk, err := cryptocodec.ToCmtProtoPublicKey(pk)
+		require.NoError(t, err)
+		reqValidators[i] = abci.ValidatorUpdate{
+			PubKey: protoPk,
+			Power:  validator.Power,
+		}
+	}
+
+	newApp := NewSimApp(log.NewTestLogger(t), dbm.NewMemDB(), true, simtestutil.NewAppOptionsWithFlagHome(t.TempDir()))
+	_, err = newApp.InitChain(&abci.RequestInitChain{
+		Validators:      reqValidators,
+		ConsensusParams: &exported.ConsensusParams,
+		AppStateBytes:   exported.AppState,
+		InitialHeight:   exported.Height,
+	})
+	require.NoError(t, err)
+
+	finalizeRes, err := newApp.FinalizeBlock(&abci.RequestFinalizeBlock{
+		Height: 1,
+		Time:   time.Unix(101, 0).UTC(),
+	})
+	require.NoError(t, err)
+	require.Len(t, finalizeRes.ValidatorUpdates, 2)
+	reemittedPk, err := cryptocodec.FromCmtProtoPublicKey(finalizeRes.ValidatorUpdates[1].PubKey)
+	require.NoError(t, err)
+	require.True(t, bytes.Equal(newPk.Address().Bytes(), reemittedPk.Address().Bytes()))
+	_, err = newApp.Commit()
+	require.NoError(t, err)
+
+	for newApp.LastBlockHeight() < int64(1)+stakingtypes.ConsensusUpdateDelay {
+		_, err = newApp.FinalizeBlock(&abci.RequestFinalizeBlock{
+			Height: newApp.LastBlockHeight() + 1,
+			Time:   time.Unix(101+newApp.LastBlockHeight(), 0).UTC(),
+		})
+		require.NoError(t, err)
+		_, err = newApp.Commit()
+		require.NoError(t, err)
+	}
+
+	queryCtx := newApp.NewContextLegacy(true, cmtproto.Header{Height: newApp.LastBlockHeight()})
+	stored, err := newApp.StakingKeeper.GetValidator(queryCtx, valAddr)
+	require.NoError(t, err)
+	storedConsAddr, err := stored.GetConsAddr()
+	require.NoError(t, err)
+	require.True(t, bytes.Equal(newPk.Address().Bytes(), storedConsAddr))
+
+	pending, err := newApp.StakingKeeper.PendingConsKeyRotations(queryCtx)
+	require.NoError(t, err)
+	require.Empty(t, pending)
+	hasOldLock, err := newApp.StakingKeeper.IsConsAddrLockedByRotation(queryCtx, sdk.ConsAddress(oldPk.Address()))
+	require.NoError(t, err)
+	require.True(t, hasOldLock)
+	hasNewLock, err := newApp.StakingKeeper.IsConsAddrLockedByRotation(queryCtx, sdk.ConsAddress(newPk.Address()))
+	require.NoError(t, err)
+	require.False(t, hasNewLock)
+}
+
+func TestSimAppExportImportForZeroHeightWithPendingConsensusKeyRotation(t *testing.T) {
+	oldPk := ed25519.GenPrivKey().PubKey()
+	oldCmtPk, err := cryptocodec.ToCmtPubKeyInterface(oldPk)
+	require.NoError(t, err)
+
+	valSet := cmttypes.NewValidatorSet([]*cmttypes.Validator{
+		cmttypes.NewValidator(oldCmtPk, 1),
+	})
+
+	senderPrivKey := secp256k1.GenPrivKey()
+	acc := authtypes.NewBaseAccount(senderPrivKey.PubKey().Address().Bytes(), senderPrivKey.PubKey(), 0, 0)
+	app := SetupWithGenesisValSet(t, valSet, []authtypes.GenesisAccount{acc}, banktypes.Balance{
+		Address: acc.GetAddress().String(),
+		Coins:   sdk.NewCoins(sdk.NewCoin(sdk.DefaultBondDenom, sdk.TokensFromConsensusPower(100, sdk.DefaultPowerReduction))),
+	})
+
+	newPk := ed25519.GenPrivKey().PubKey()
+	ctx := app.NewContextLegacy(true, cmtproto.Header{
+		Height: app.LastBlockHeight(),
+		Time:   time.Unix(100, 0).UTC(),
+	})
+	valAddr := sdk.ValAddress(oldPk.Address())
+	require.NoError(t, app.StakingKeeper.SetConsKeyRotation(ctx, valAddr, oldPk, newPk))
+
+	exported, err := app.ExportAppStateAndValidators(true, nil, nil)
+	require.NoError(t, err)
+	require.Equal(t, int64(0), exported.Height)
+	require.Len(t, exported.Validators, 1)
+	require.True(t, bytes.Equal(oldPk.Address().Bytes(), exported.Validators[0].PubKey.Address()))
+
+	var appState GenesisState
+	require.NoError(t, json.Unmarshal(exported.AppState, &appState))
+	var stakingGenesis stakingtypes.GenesisState
+	app.AppCodec().MustUnmarshalJSON(appState[stakingtypes.ModuleName], &stakingGenesis)
+	require.Len(t, stakingGenesis.PendingConsensusKeyRotations, 1)
+	require.Equal(t, int64(1)+stakingtypes.ConsensusUpdateDelay, stakingGenesis.PendingConsensusKeyRotations[0].ApplyHeight)
+
+	reqValidators := make([]abci.ValidatorUpdate, len(exported.Validators))
+	for i, validator := range exported.Validators {
+		pk, err := cryptocodec.FromCmtPubKeyInterface(validator.PubKey)
+		require.NoError(t, err)
+		protoPk, err := cryptocodec.ToCmtProtoPublicKey(pk)
+		require.NoError(t, err)
+		reqValidators[i] = abci.ValidatorUpdate{
+			PubKey: protoPk,
+			Power:  validator.Power,
+		}
+	}
+
+	newApp := NewSimApp(log.NewTestLogger(t), dbm.NewMemDB(), true, simtestutil.NewAppOptionsWithFlagHome(t.TempDir()))
+	_, err = newApp.InitChain(&abci.RequestInitChain{
+		Validators:      reqValidators,
+		ConsensusParams: &exported.ConsensusParams,
+		AppStateBytes:   exported.AppState,
+		InitialHeight:   exported.Height,
+	})
+	require.NoError(t, err)
+
+	finalizeRes, err := newApp.FinalizeBlock(&abci.RequestFinalizeBlock{
+		Height: 1,
+		Time:   time.Unix(101, 0).UTC(),
+	})
+	require.NoError(t, err)
+	require.Len(t, finalizeRes.ValidatorUpdates, 2)
+	reemittedPk, err := cryptocodec.FromCmtProtoPublicKey(finalizeRes.ValidatorUpdates[1].PubKey)
+	require.NoError(t, err)
+	require.True(t, bytes.Equal(newPk.Address().Bytes(), reemittedPk.Address().Bytes()))
+	_, err = newApp.Commit()
+	require.NoError(t, err)
+
+	for newApp.LastBlockHeight() < int64(1)+stakingtypes.ConsensusUpdateDelay {
+		_, err = newApp.FinalizeBlock(&abci.RequestFinalizeBlock{
+			Height: newApp.LastBlockHeight() + 1,
+			Time:   time.Unix(101+newApp.LastBlockHeight(), 0).UTC(),
+		})
+		require.NoError(t, err)
+		_, err = newApp.Commit()
+		require.NoError(t, err)
+	}
+
+	queryCtx := newApp.NewContextLegacy(true, cmtproto.Header{Height: newApp.LastBlockHeight()})
+	stored, err := newApp.StakingKeeper.GetValidator(queryCtx, valAddr)
+	require.NoError(t, err)
+	storedConsAddr, err := stored.GetConsAddr()
+	require.NoError(t, err)
+	require.True(t, bytes.Equal(newPk.Address().Bytes(), storedConsAddr))
+
+	pending, err := newApp.StakingKeeper.PendingConsKeyRotations(queryCtx)
+	require.NoError(t, err)
+	require.Empty(t, pending)
+	hasOldLock, err := newApp.StakingKeeper.IsConsAddrLockedByRotation(queryCtx, sdk.ConsAddress(oldPk.Address()))
+	require.NoError(t, err)
+	require.True(t, hasOldLock)
+	hasNewLock, err := newApp.StakingKeeper.IsConsAddrLockedByRotation(queryCtx, sdk.ConsAddress(newPk.Address()))
+	require.NoError(t, err)
+	require.False(t, hasNewLock)
 }
 
 func TestRunMigrations(t *testing.T) {
 	db := dbm.NewMemDB()
 	logger := log.NewTestLogger(t)
-	app := NewSimApp(logger.With("instance", "simapp"), db, nil, true, simtestutil.NewAppOptionsWithFlagHome(t.TempDir()))
+	app := NewSimApp(logger.With("instance", "simapp"), db, true, simtestutil.NewAppOptionsWithFlagHome(t.TempDir()))
 
 	// Create a new baseapp and configurator for the purpose of this test.
 	bApp := baseapp.NewBaseApp(app.Name(), logger.With("instance", "baseapp"), db, app.TxConfig().TxDecoder())
-	bApp.SetCommitMultiStoreTracer(nil)
 	bApp.SetInterfaceRegistry(app.InterfaceRegistry())
 	app.BaseApp = bApp
 	configurator := module.NewConfigurator(app.appCodec, bApp.MsgServiceRouter(), app.GRPCQueryRouter())
@@ -212,22 +401,20 @@ func TestRunMigrations(t *testing.T) {
 			_, err = app.ModuleManager.RunMigrations(
 				app.NewContextLegacy(true, cmtproto.Header{Height: app.LastBlockHeight()}), configurator,
 				module.VersionMap{
-					banktypes.ModuleName:         1,
-					authtypes.ModuleName:         auth.AppModule{}.ConsensusVersion(),
-					authz.ModuleName:             authzmodule.AppModule{}.ConsensusVersion(),
-					stakingtypes.ModuleName:      staking.AppModule{}.ConsensusVersion(),
-					minttypes.ModuleName:         mint.AppModule{}.ConsensusVersion(),
-					distrtypes.ModuleName:        distribution.AppModule{}.ConsensusVersion(),
-					slashingtypes.ModuleName:     slashing.AppModule{}.ConsensusVersion(),
-					govtypes.ModuleName:          gov.AppModule{}.ConsensusVersion(),
-					grouptypes.ModuleName:        group.AppModule{}.ConsensusVersion(),
-					upgradetypes.ModuleName:      upgrade.AppModule{}.ConsensusVersion(),
-					vestingtypes.ModuleName:      vesting.AppModule{}.ConsensusVersion(),
-					feegrant.ModuleName:          feegrantmodule.AppModule{}.ConsensusVersion(),
-					evidencetypes.ModuleName:     evidence.AppModule{}.ConsensusVersion(),
-					genutiltypes.ModuleName:      genutil.AppModule{}.ConsensusVersion(),
-					epochstypes.ModuleName:       epochs.AppModule{}.ConsensusVersion(),
-					protocolpooltypes.ModuleName: protocolpool.AppModule{}.ConsensusVersion(),
+					banktypes.ModuleName:     1,
+					authtypes.ModuleName:     auth.AppModule{}.ConsensusVersion(),
+					authz.ModuleName:         authzmodule.AppModule{}.ConsensusVersion(),
+					stakingtypes.ModuleName:  staking.AppModule{}.ConsensusVersion(),
+					minttypes.ModuleName:     mint.AppModule{}.ConsensusVersion(),
+					distrtypes.ModuleName:    distribution.AppModule{}.ConsensusVersion(),
+					slashingtypes.ModuleName: slashing.AppModule{}.ConsensusVersion(),
+					govtypes.ModuleName:      gov.AppModule{}.ConsensusVersion(),
+					upgradetypes.ModuleName:  upgrade.AppModule{}.ConsensusVersion(),
+					vestingtypes.ModuleName:  vesting.AppModule{}.ConsensusVersion(),
+					feegrant.ModuleName:      feegrantmodule.AppModule{}.ConsensusVersion(),
+					evidencetypes.ModuleName: evidence.AppModule{}.ConsensusVersion(),
+					genutiltypes.ModuleName:  genutil.AppModule{}.ConsensusVersion(),
+					epochstypes.ModuleName:   epochs.AppModule{}.ConsensusVersion(),
 				},
 			)
 			if tc.expRunErr {
@@ -243,7 +430,7 @@ func TestRunMigrations(t *testing.T) {
 
 func TestInitGenesisOnMigration(t *testing.T) {
 	db := dbm.NewMemDB()
-	app := NewSimApp(log.NewTestLogger(t), db, nil, true, simtestutil.NewAppOptionsWithFlagHome(t.TempDir()))
+	app := NewSimApp(log.NewTestLogger(t), db, true, simtestutil.NewAppOptionsWithFlagHome(t.TempDir()))
 	ctx := app.NewContextLegacy(true, cmtproto.Header{Height: app.LastBlockHeight()})
 
 	// Create a mock module. This module will serve as the new module we're
@@ -338,7 +525,8 @@ func TestAddressCodecFactory(t *testing.T) {
 			network.MinimumAppConfig(),
 			depinject.Supply(log.NewNopLogger()),
 		),
-		&addrCodec, &valAddressCodec, &consAddressCodec)
+		&addrCodec, &valAddressCodec, &consAddressCodec,
+	)
 	require.NoError(t, err)
 	require.NotNil(t, addrCodec)
 	_, ok := addrCodec.(customAddressCodec)
@@ -361,7 +549,8 @@ func TestAddressCodecFactory(t *testing.T) {
 				func() runtime.ConsensusAddressCodec { return customAddressCodec{} },
 			),
 		),
-		&addrCodec, &valAddressCodec, &consAddressCodec)
+		&addrCodec, &valAddressCodec, &consAddressCodec,
+	)
 	require.NoError(t, err)
 	require.NotNil(t, addrCodec)
 	_, ok = addrCodec.(customAddressCodec)

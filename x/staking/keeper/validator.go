@@ -13,8 +13,8 @@ import (
 	corestore "cosmossdk.io/core/store"
 	errorsmod "cosmossdk.io/errors"
 	"cosmossdk.io/math"
-	storetypes "cosmossdk.io/store/types"
 
+	storetypes "github.com/cosmos/cosmos-sdk/store/v2/types"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/cosmos/cosmos-sdk/x/staking/types"
 )
@@ -58,6 +58,21 @@ func (k Keeper) GetValidatorByConsAddr(ctx context.Context, consAddr sdk.ConsAdd
 	return k.GetValidator(ctx, opAddr)
 }
 
+// ValidatorByHistoricalConsAddr resolves a consensus address that a validator
+// rotated away from and that is still retained for historical infractions. It
+// intentionally does not fall back to the live consensus address index.
+func (k Keeper) ValidatorByHistoricalConsAddr(ctx context.Context, historicalConsAddr sdk.ConsAddress) (types.Validator, error) {
+	kind, valAddr, found, err := k.GetRotationLockedConsAddr(ctx, historicalConsAddr)
+	if err != nil {
+		return types.Validator{}, err
+	}
+	if !found || kind != types.ConsAddrLockRotatedFrom {
+		return types.Validator{}, types.ErrNoValidatorFound
+	}
+
+	return k.GetValidator(ctx, valAddr)
+}
+
 func (k Keeper) mustGetValidatorByConsAddr(ctx context.Context, consAddr sdk.ConsAddress) types.Validator {
 	validator, err := k.GetValidatorByConsAddr(ctx, consAddr)
 	if err != nil {
@@ -78,7 +93,7 @@ func (k Keeper) SetValidator(ctx context.Context, validator types.Validator) err
 	return store.Set(types.GetValidatorKey(str), bz)
 }
 
-// SetValidatorByConsAddr sets a validator by conesensus address
+// SetValidatorByConsAddr sets a validator by consensus address
 func (k Keeper) SetValidatorByConsAddr(ctx context.Context, validator types.Validator) error {
 	consPk, err := validator.GetConsAddr()
 	if err != nil {
@@ -378,7 +393,7 @@ func (k Keeper) DeleteLastValidatorPower(ctx context.Context, operator sdk.ValAd
 	return store.Delete(types.GetLastValidatorPowerKey(operator))
 }
 
-// lastValidatorsIterator returns an iterator for the consensus validators in the last block
+// LastValidatorsIterator returns an iterator for the consensus validators in the last block
 func (k Keeper) LastValidatorsIterator(ctx context.Context) (corestore.Iterator, error) {
 	store := k.storeService.OpenKVStore(ctx)
 	return store.Iterator(types.LastValidatorPowerKey, storetypes.PrefixEndBytes(types.LastValidatorPowerKey))
@@ -529,7 +544,7 @@ func (k Keeper) DeleteValidatorQueue(ctx context.Context, val types.Validator) e
 	return k.SetUnbondingValidatorsQueue(ctx, val.UnbondingTime, val.UnbondingHeight, newAddrs)
 }
 
-// ValidatorQueueIterator returns an interator ranging over validators that are
+// ValidatorQueueIterator returns an iterator ranging over validators that are
 // unbonding whose unbonding completion occurs at the given height and time.
 func (k Keeper) ValidatorQueueIterator(ctx context.Context, endTime time.Time, endHeight int64) (corestore.Iterator, error) {
 	store := k.storeService.OpenKVStore(ctx)
@@ -543,7 +558,7 @@ func (k Keeper) UnbondAllMatureValidators(ctx context.Context) error {
 	blockTime := sdkCtx.BlockTime()
 	blockHeight := sdkCtx.BlockHeight()
 
-	// unbondingValIterator will contains all validator addresses indexed under
+	// unbondingValIterator will contain all validator addresses indexed under
 	// the ValidatorQueueKey prefix. Note, the entire index key is composed as
 	// ValidatorQueueKey | timeBzLen (8-byte big endian) | timeBz | heightBz (8-byte big endian),
 	// so it may be possible that certain validator addresses that are iterated

@@ -8,9 +8,9 @@ import (
 	multisigv1beta1 "cosmossdk.io/api/cosmos/crypto/multisig/v1beta1"
 	signingv1beta1 "cosmossdk.io/api/cosmos/tx/signing/v1beta1"
 	txv1beta1 "cosmossdk.io/api/cosmos/tx/v1beta1"
-	txsigning "cosmossdk.io/x/tx/signing"
 
 	"github.com/cosmos/cosmos-sdk/types/tx"
+	txsigning "github.com/cosmos/cosmos-sdk/x/tx/signing"
 )
 
 // GetSigningTxData returns an x/tx/signing.TxData representation of a transaction for use in the signing
@@ -60,12 +60,18 @@ func (w *wrapper) GetSigningTxData() txsigning.TxData {
 		modeInfo := &txv1beta1.ModeInfo{}
 		adaptModeInfo(signerInfo.ModeInfo, modeInfo)
 		txSignerInfo := &txv1beta1.SignerInfo{
-			PublicKey: &anypb.Any{
-				TypeUrl: signerInfo.PublicKey.TypeUrl,
-				Value:   signerInfo.PublicKey.Value,
-			},
 			Sequence: signerInfo.Sequence,
 			ModeInfo: modeInfo,
+		}
+		// PublicKey may legitimately be nil in a SignerInfo (the key can be
+		// omitted when it is already known, e.g. for some multisig sub-signers),
+		// as GetPubKeys already tolerates. Only convert it when present to avoid
+		// a nil pointer dereference.
+		if signerInfo.PublicKey != nil {
+			txSignerInfo.PublicKey = &anypb.Any{
+				TypeUrl: signerInfo.PublicKey.TypeUrl,
+				Value:   signerInfo.PublicKey.Value,
+			}
 		}
 		txSignerInfos[i] = txSignerInfo
 	}
@@ -123,17 +129,31 @@ func adaptModeInfo(legacy *tx.ModeInfo, res *txv1beta1.ModeInfo) {
 			},
 		}
 	case *tx.ModeInfo_Multi_:
-		multiModeInfos := legacy.GetMulti().ModeInfos
+		if mi.Multi == nil {
+			res.Sum = &txv1beta1.ModeInfo_Multi_{Multi: &txv1beta1.ModeInfo_Multi{}}
+			return
+		}
+		multiModeInfos := mi.Multi.ModeInfos
 		modeInfos := make([]*txv1beta1.ModeInfo, len(multiModeInfos))
-		for _, modeInfo := range multiModeInfos {
-			adaptModeInfo(modeInfo, &txv1beta1.ModeInfo{})
+		// Always allocate the destination entry, even when the legacy entry is
+		// nil (an omitted sub-signature): a nil element in a protov2 repeated
+		// message field makes proto.Marshal / proto.Equal panic on the adapted
+		// AuthInfo, whereas an empty ModeInfo mirrors the top-level handling in
+		// GetSigningTxData.
+		for i, modeInfo := range multiModeInfos {
+			modeInfos[i] = &txv1beta1.ModeInfo{}
+			adaptModeInfo(modeInfo, modeInfos[i])
+		}
+		var bitarray *multisigv1beta1.CompactBitArray
+		if mi.Multi.Bitarray != nil {
+			bitarray = &multisigv1beta1.CompactBitArray{
+				Elems:           mi.Multi.Bitarray.Elems,
+				ExtraBitsStored: mi.Multi.Bitarray.ExtraBitsStored,
+			}
 		}
 		res.Sum = &txv1beta1.ModeInfo_Multi_{
 			Multi: &txv1beta1.ModeInfo_Multi{
-				Bitarray: &multisigv1beta1.CompactBitArray{
-					Elems:           mi.Multi.Bitarray.Elems,
-					ExtraBitsStored: mi.Multi.Bitarray.ExtraBitsStored,
-				},
+				Bitarray:  bitarray,
 				ModeInfos: modeInfos,
 			},
 		}

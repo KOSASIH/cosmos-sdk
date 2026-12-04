@@ -6,15 +6,18 @@ import (
 	dbm "github.com/cosmos/cosmos-db"
 	"github.com/stretchr/testify/require"
 
-	"cosmossdk.io/log"
-	"cosmossdk.io/store"
-	storemetrics "cosmossdk.io/store/metrics"
+	"cosmossdk.io/log/v2"
+
+	"github.com/cosmos/cosmos-sdk/baseapp/config"
+	"github.com/cosmos/cosmos-sdk/baseapp/state"
+	"github.com/cosmos/cosmos-sdk/store/v2"
 )
 
 // Ensures that error checks are performed before sealing the app.
 // Please see https://github.com/cosmos/cosmos-sdk/issues/18726
 func TestNilCmsCheckBeforeSeal(t *testing.T) {
 	app := new(BaseApp)
+	app.stateManager = state.NewManager(config.GasConfig{})
 
 	// 1. Invoking app.Init with a nil cms MUST not seal the app
 	// and should return an error firstly, which can later be reversed.
@@ -29,7 +32,7 @@ func TestNilCmsCheckBeforeSeal(t *testing.T) {
 	// and we should be able to set the commit multistore then reinvoke app.Init successfully!
 	db := dbm.NewMemDB()
 	logger := log.NewTestLogger(t)
-	app.cms = store.NewCommitMultiStore(db, logger, storemetrics.NewNoOpMetrics())
+	app.cms = store.NewCommitMultiStore(db, logger)
 	err := app.Init()
 	require.Nil(t, err, "app.Init MUST now succeed")
 	require.True(t, app.IsSealed(), "the app must now be sealed")

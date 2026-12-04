@@ -4,11 +4,11 @@ import (
 	"encoding/binary"
 
 	storetypes "cosmossdk.io/core/store"
-	"cosmossdk.io/store/prefix"
-	"cosmossdk.io/x/upgrade/types"
 
 	"github.com/cosmos/cosmos-sdk/runtime"
+	"github.com/cosmos/cosmos-sdk/store/v2/prefix"
 	sdk "github.com/cosmos/cosmos-sdk/types"
+	"github.com/cosmos/cosmos-sdk/x/upgrade/types"
 )
 
 // Migrator is a struct for handling in-place store migrations.

@@ -21,21 +21,20 @@ import (
 	"fmt"
 	"runtime"
 	"runtime/debug"
+	"strings"
 )
 
 // ContextKey is used to store the ExtraInfo in the context.
 type ContextKey struct{}
 
 var (
-	// application's name
+	// Name is the application's name
 	Name = ""
-	// application binary name
+	// AppName is the application binary name
 	AppName = "<appd>"
-	// application's version string
-	Version = ""
-	// commit
-	Commit = ""
-	// build tags
+	// Version is the application's version string
+	Version   = ""
+	Commit    = ""
 	BuildTags = ""
 )
 
@@ -107,7 +106,7 @@ func depsFromBuildInfo() (deps []buildDep) {
 		deps = append(deps, buildDep{dep})
 	}
 
-	return
+	return deps
 }
 
 type buildDep struct {
@@ -124,3 +123,27 @@ func (d buildDep) String() string {
 
 func (d buildDep) MarshalJSON() ([]byte, error) { return json.Marshal(d.String()) }
 func (d buildDep) MarshalYAML() (any, error)    { return d.String(), nil }
+
+func (d *buildDep) UnmarshalJSON(bz []byte) error {
+	var s string
+	if err := json.Unmarshal(bz, &s); err != nil {
+		return err
+	}
+
+	mod, replace, ok := strings.Cut(s, " => ")
+	d.Module = parseModule(mod)
+	if ok {
+		d.Replace = parseModule(replace)
+	}
+
+	return nil
+}
+
+func parseModule(s string) *debug.Module {
+	i := strings.LastIndex(s, "@")
+	if i < 0 {
+		return &debug.Module{Path: s}
+	}
+
+	return &debug.Module{Path: s[:i], Version: s[i+1:]}
+}

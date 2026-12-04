@@ -3,13 +3,14 @@ package pruning
 import (
 	"encoding/binary"
 	"fmt"
-	"sort"
+	"slices"
 	"sync"
 
 	dbm "github.com/cosmos/cosmos-db"
 
-	"cosmossdk.io/log"
-	"cosmossdk.io/store/pruning/types"
+	"cosmossdk.io/log/v2"
+
+	"github.com/cosmos/cosmos-sdk/store/v2/pruning/types"
 )
 
 // Manager is an abstraction to handle the logic needed for
@@ -20,13 +21,13 @@ type Manager struct {
 	logger           log.Logger
 	opts             types.PruningOptions
 	snapshotInterval uint64
-	// Snapshots are taken in a separate goroutine from the regular execution
-	// and can be delivered asynchrounously via HandleSnapshotHeight.
-	// Therefore, we sync access to pruneSnapshotHeights with this mutex.
+	// Snapshots are taken in a separate goroutine from regular execution.
 	pruneSnapshotHeightsMx sync.RWMutex
-	// These are the heights that are multiples of snapshotInterval and kept for state sync snapshots.
-	// The heights are added to be pruned when a snapshot is complete.
-	pruneSnapshotHeights []int64
+	// completedSnapshotHeight is the highest durably completed snapshot.
+	completedSnapshotHeight int64
+	// inflightSnapshotHeights is memory-only and contains snapshots without a terminal transition.
+	inflightSnapshotHeights map[int64]struct{}
+	loadedFromDisk          bool
 }
 
 // NegativeHeightsError is returned when a negative height is provided to the manager.
@@ -43,15 +44,15 @@ func (e *NegativeHeightsError) Error() string {
 var pruneSnapshotHeightsKey = []byte("s/prunesnapshotheights")
 
 // NewManager returns a new Manager with the given db and logger.
-// The retuned manager uses a pruning strategy of "nothing" which
+// The returned manager uses a pruning strategy of "nothing" which
 // keeps all heights. Users of the Manager may change the strategy
 // by calling SetOptions.
 func NewManager(db dbm.DB, logger log.Logger) *Manager {
 	return &Manager{
-		db:                   db,
-		logger:               logger,
-		opts:                 types.NewPruningOptions(types.PruningNothing),
-		pruneSnapshotHeights: []int64{0},
+		db:                      db,
+		logger:                  logger,
+		opts:                    types.NewPruningOptions(types.PruningNothing),
+		inflightSnapshotHeights: make(map[int64]struct{}),
 	}
 }
 
@@ -65,72 +66,104 @@ func (m *Manager) GetOptions() types.PruningOptions {
 	return m.opts
 }
 
-// HandleSnapshotHeight persists the snapshot height to be pruned at the next appropriate
-// height defined by the pruning strategy. It flushes the update to disk and panics if the flush fails.
-// The input height must be greater than 0, and the pruning strategy must not be set to pruning nothing.
-// If either of these conditions is not met, this function does nothing.
-func (m *Manager) HandleSnapshotHeight(height int64) {
+// StartSnapshot tracks a snapshot while it is being created.
+func (m *Manager) StartSnapshot(height int64) {
+	if m.opts.GetPruningStrategy() == types.PruningNothing || height <= 0 {
+		return
+	}
+	m.pruneSnapshotHeightsMx.Lock()
+	defer m.pruneSnapshotHeightsMx.Unlock()
+	if height <= m.completedSnapshotHeight {
+		return
+	}
+	m.inflightSnapshotHeights[height] = struct{}{}
+}
+
+// AnnounceSnapshotHeight announces a new snapshot height for tracking and pruning.
+func (m *Manager) AnnounceSnapshotHeight(height int64) {
+	m.StartSnapshot(height)
+}
+
+// FailSnapshot removes a failed snapshot height from in-flight tracking.
+func (m *Manager) FailSnapshot(height int64) {
+	if m.opts.GetPruningStrategy() == types.PruningNothing || height <= 0 {
+		return
+	}
+	m.pruneSnapshotHeightsMx.Lock()
+	defer m.pruneSnapshotHeightsMx.Unlock()
+	delete(m.inflightSnapshotHeights, height)
+}
+
+// CompleteSnapshot records a successfully completed snapshot height.
+func (m *Manager) CompleteSnapshot(height int64) {
 	if m.opts.GetPruningStrategy() == types.PruningNothing || height <= 0 {
 		return
 	}
 
+	m.logger.Debug("CompleteSnapshot", "height", height)
+
 	m.pruneSnapshotHeightsMx.Lock()
 	defer m.pruneSnapshotHeightsMx.Unlock()
 
-	m.logger.Debug("HandleSnapshotHeight", "height", height)
-	m.pruneSnapshotHeights = append(m.pruneSnapshotHeights, height)
-	sort.Slice(m.pruneSnapshotHeights, func(i, j int) bool { return m.pruneSnapshotHeights[i] < m.pruneSnapshotHeights[j] })
-	k := 1
-	for ; k < len(m.pruneSnapshotHeights); k++ {
-		if m.pruneSnapshotHeights[k] != m.pruneSnapshotHeights[k-1]+int64(m.snapshotInterval) {
-			break
-		}
+	if height <= m.completedSnapshotHeight {
+		delete(m.inflightSnapshotHeights, height)
+		return
 	}
-	m.pruneSnapshotHeights = m.pruneSnapshotHeights[k-1:]
 
-	// flush the updates to disk so that they are not lost if crash happens.
-	if err := m.db.SetSync(pruneSnapshotHeightsKey, int64SliceToBytes(m.pruneSnapshotHeights)); err != nil {
+	// flush the max height to store so that they are not lost if a crash happens.
+	// only the max height matters as there are no in-flight snapshots after a restart
+	if err := storePruningSnapshotHeight(m.db, height); err != nil {
 		panic(err)
 	}
+
+	m.completedSnapshotHeight = height
+	m.loadedFromDisk = false
+	delete(m.inflightSnapshotHeights, height)
+}
+
+// HandleSnapshotHeight is kept for compatibility with legacy callers.
+func (m *Manager) HandleSnapshotHeight(height int64) {
+	m.CompleteSnapshot(height)
 }
 
 // SetSnapshotInterval sets the interval at which the snapshots are taken.
+// This value should be set on startup and not exceed max int64 (2^63-1). Concurrent modifications are not supported.
 func (m *Manager) SetSnapshotInterval(snapshotInterval uint64) {
 	m.snapshotInterval = snapshotInterval
 }
 
-// GetPruningHeight returns the height which can prune upto if it is able to prune at the given height.
+// GetPruningHeight returns the height which can prune up to if it is able to prune at the given height.
 func (m *Manager) GetPruningHeight(height int64) int64 {
-	if m.opts.GetPruningStrategy() == types.PruningNothing {
-		return 0
-	}
-	if m.opts.Interval <= 0 {
-		return 0
-	}
-
-	if height%int64(m.opts.Interval) != 0 || height <= int64(m.opts.KeepRecent) {
+	if m.opts.GetPruningStrategy() == types.PruningNothing ||
+		m.opts.Interval <= 0 ||
+		height <= int64(m.opts.KeepRecent) ||
+		height%int64(m.opts.Interval) != 0 {
 		return 0
 	}
 
 	// Consider the snapshot height
 	pruneHeight := height - 1 - int64(m.opts.KeepRecent) // we should keep the current height at least
 
-	m.pruneSnapshotHeightsMx.RLock()
-	defer m.pruneSnapshotHeightsMx.RUnlock()
-
 	// snapshotInterval is zero, indicating that all heights can be pruned
 	if m.snapshotInterval <= 0 {
 		return pruneHeight
 	}
 
-	if len(m.pruneSnapshotHeights) == 0 { // the length should be greater than zero
-		return 0
-	}
+	m.pruneSnapshotHeightsMx.RLock()
+	defer m.pruneSnapshotHeightsMx.RUnlock()
 
-	// the snapshot `m.pruneSnapshotHeights[0]` is already operated,
-	// so we can prune upto `m.pruneSnapshotHeights[0] + int64(m.snapshotInterval) - 1`
-	snHeight := m.pruneSnapshotHeights[0] + int64(m.snapshotInterval) - 1
-	return min(snHeight, pruneHeight)
+	completedLimit := m.completedSnapshotHeight - 1
+	if !m.loadedFromDisk {
+		completedLimit += int64(m.snapshotInterval)
+	}
+	if len(m.inflightSnapshotHeights) == 0 {
+		return min(completedLimit, pruneHeight)
+	}
+	inFlightHeight := int64(^uint64(0) >> 1)
+	for snapshotHeight := range m.inflightSnapshotHeights {
+		inFlightHeight = min(inFlightHeight, snapshotHeight-1)
+	}
+	return min(completedLimit, pruneHeight, inFlightHeight)
 }
 
 // LoadSnapshotHeights loads the snapshot heights from the database as a crash recovery.
@@ -139,18 +172,25 @@ func (m *Manager) LoadSnapshotHeights(db dbm.DB) error {
 		return nil
 	}
 
+	// loading list for backwards compatibility
 	loadedPruneSnapshotHeights, err := loadPruningSnapshotHeights(db)
 	if err != nil {
 		return err
 	}
 
-	if len(loadedPruneSnapshotHeights) > 0 {
-		m.pruneSnapshotHeightsMx.Lock()
-		defer m.pruneSnapshotHeightsMx.Unlock()
-		m.pruneSnapshotHeights = loadedPruneSnapshotHeights
+	if len(loadedPruneSnapshotHeights) == 0 {
+		return nil
 	}
-
+	m.pruneSnapshotHeightsMx.Lock()
+	defer m.pruneSnapshotHeightsMx.Unlock()
+	// restore max only as there are no in-flight snapshots after a restart
+	m.completedSnapshotHeight = slices.Max(loadedPruneSnapshotHeights)
+	m.loadedFromDisk = true
 	return nil
+}
+
+func storePruningSnapshotHeight(db dbm.DB, val int64) error {
+	return db.SetSync(pruneSnapshotHeightsKey, int64SliceToBytes(val))
 }
 
 func loadPruningSnapshotHeights(db dbm.DB) ([]int64, error) {
@@ -177,12 +217,10 @@ func loadPruningSnapshotHeights(db dbm.DB) ([]int64, error) {
 	return pruneSnapshotHeights, nil
 }
 
-func int64SliceToBytes(slice []int64) []byte {
-	bz := make([]byte, 0, len(slice)*8)
-	for _, ph := range slice {
-		buf := make([]byte, 8)
-		binary.BigEndian.PutUint64(buf, uint64(ph))
-		bz = append(bz, buf...)
+func int64SliceToBytes(slice ...int64) []byte {
+	bz := make([]byte, len(slice)*8)
+	for i, ph := range slice {
+		binary.BigEndian.PutUint64(bz[i<<3:], uint64(ph))
 	}
 	return bz
 }

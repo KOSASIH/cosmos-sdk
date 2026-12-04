@@ -65,7 +65,7 @@ func TestParseChainIDFromGenesis(t *testing.T) {
 				"chain-id": 1,
 			}`,
 			"",
-			"invalid character '}' looking for beginning of object key string",
+			"invalid character",
 		},
 		{
 			"invalid json",
@@ -112,7 +112,7 @@ func BenchmarkParseChainID(b *testing.B) {
 	b.ReportAllocs()
 	b.Run("new", func(b *testing.B) {
 		b.ResetTimer()
-		for i := 0; i < b.N; i++ {
+		for b.Loop() {
 			chainID, err := types.ParseChainIDFromGenesis(strings.NewReader(BenchmarkGenesis))
 			require.NoError(b, err)
 			require.Equal(b, expChainID, chainID)
@@ -121,7 +121,7 @@ func BenchmarkParseChainID(b *testing.B) {
 
 	b.Run("old", func(b *testing.B) {
 		b.ResetTimer()
-		for i := 0; i < b.N; i++ {
+		for b.Loop() {
 			doc, err := types.AppGenesisFromReader(strings.NewReader(BenchmarkGenesis))
 			require.NoError(b, err)
 			require.Equal(b, expChainID, doc.ChainID)

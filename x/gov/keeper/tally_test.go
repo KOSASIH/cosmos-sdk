@@ -14,7 +14,7 @@ import (
 )
 
 func TestVoteRemovalAfterTally(t *testing.T) {
-	govKeeper, authKeeper, bankKeeper, stakingKeeper, _, _, ctx := setupGovKeeper(t)
+	govKeeper, authKeeper, bankKeeper, stakingKeeper, _, _, _, ctx := setupGovKeeper(t)
 	authKeeper.EXPECT().AddressCodec().Return(address.NewBech32Codec("cosmos")).AnyTimes()
 	stakingKeeper.EXPECT().ValidatorAddressCodec().Return(address.NewBech32Codec("cosmos")).AnyTimes()
 
@@ -59,7 +59,7 @@ func TestVoteRemovalAfterTally(t *testing.T) {
 // TestMultipleProposalsVoteRemoval verifies that votes for one proposal are removed
 // while votes for another proposal are preserved during tallying
 func TestMultipleProposalsVoteRemoval(t *testing.T) {
-	govKeeper, authKeeper, bankKeeper, stakingKeeper, _, _, ctx := setupGovKeeper(t)
+	govKeeper, authKeeper, bankKeeper, stakingKeeper, _, _, _, ctx := setupGovKeeper(t)
 	authKeeper.EXPECT().AddressCodec().Return(address.NewBech32Codec("cosmos")).AnyTimes()
 	stakingKeeper.EXPECT().ValidatorAddressCodec().Return(address.NewBech32Codec("cosmos")).AnyTimes()
 
@@ -87,7 +87,7 @@ func TestMultipleProposalsVoteRemoval(t *testing.T) {
 	require.NoError(t, govKeeper.AddVote(ctx, proposal2ID, addrs[0], v1.NewNonSplitVoteOption(v1.OptionNo), ""))
 	require.NoError(t, govKeeper.AddVote(ctx, proposal2ID, addrs[1], v1.NewNonSplitVoteOption(v1.OptionYes), ""))
 
-	// votes should eixst
+	// votes should exist
 	vote1Addr0, err := govKeeper.Votes.Get(ctx, collections.Join(proposal1ID, addrs[0]))
 	require.NoError(t, err)
 	require.Equal(t, v1.OptionYes, vote1Addr0.Options[0].Option)

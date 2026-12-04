@@ -11,6 +11,7 @@ import (
 	"math/rand"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -26,15 +27,15 @@ import (
 	"go.uber.org/mock/gomock"
 
 	errorsmod "cosmossdk.io/errors"
-	"cosmossdk.io/log"
-	pruningtypes "cosmossdk.io/store/pruning/types"
-	"cosmossdk.io/store/snapshots"
-	snapshottypes "cosmossdk.io/store/snapshots/types"
-	storetypes "cosmossdk.io/store/types"
+	"cosmossdk.io/log/v2"
 
 	"github.com/cosmos/cosmos-sdk/baseapp"
 	baseapptestutil "github.com/cosmos/cosmos-sdk/baseapp/testutil"
 	"github.com/cosmos/cosmos-sdk/baseapp/testutil/mock"
+	pruningtypes "github.com/cosmos/cosmos-sdk/store/v2/pruning/types"
+	"github.com/cosmos/cosmos-sdk/store/v2/snapshots"
+	snapshottypes "github.com/cosmos/cosmos-sdk/store/v2/snapshots/types"
+	storetypes "github.com/cosmos/cosmos-sdk/store/v2/types"
 	"github.com/cosmos/cosmos-sdk/testutil"
 	"github.com/cosmos/cosmos-sdk/testutil/testdata"
 	sdk "github.com/cosmos/cosmos-sdk/types"
@@ -373,6 +374,82 @@ func TestABCI_ExtendVote(t *testing.T) {
 	vres, err = app.VerifyVoteExtension(&abci.RequestVerifyVoteExtension{Height: 201, Hash: []byte("thehash"), VoteExtension: []byte("12345678")})
 	require.NoError(t, err)
 	require.Equal(t, abci.ResponseVerifyVoteExtension_REJECT, vres.Status)
+}
+
+// TestABCI_ExtendVote_PanicRecovery tests that when ExtendVoteHandler panics,
+// the panic is recovered and the error contains the panic message.
+func TestABCI_ExtendVote_PanicRecovery(t *testing.T) {
+	name := t.Name()
+	db := dbm.NewMemDB()
+	app := baseapp.NewBaseApp(name, log.NewTestLogger(t), db, nil)
+
+	panicMsg := "test panic message for ExtendVote"
+	app.SetExtendVoteHandler(func(ctx sdk.Context, req *abci.RequestExtendVote) (*abci.ResponseExtendVote, error) {
+		panic(panicMsg)
+	})
+
+	app.SetVerifyVoteExtensionHandler(func(ctx sdk.Context, req *abci.RequestVerifyVoteExtension) (*abci.ResponseVerifyVoteExtension, error) {
+		return &abci.ResponseVerifyVoteExtension{Status: abci.ResponseVerifyVoteExtension_ACCEPT}, nil
+	})
+
+	app.SetParamStore(&paramStore{db: dbm.NewMemDB()})
+	_, err := app.InitChain(
+		&abci.RequestInitChain{
+			InitialHeight: 1,
+			ConsensusParams: &cmtproto.ConsensusParams{
+				Abci: &cmtproto.ABCIParams{
+					VoteExtensionsEnableHeight: 1,
+				},
+			},
+		},
+	)
+	require.NoError(t, err)
+
+	// Call ExtendVote which should panic and recover
+	_, err = app.ExtendVote(context.Background(), &abci.RequestExtendVote{Height: 1, Hash: []byte("thehash")})
+
+	// The error should contain the panic message
+	require.Error(t, err)
+	require.Contains(t, err.Error(), panicMsg)
+	require.Contains(t, err.Error(), "recovered application panic in ExtendVote")
+}
+
+// TestABCI_VerifyVoteExtension_PanicRecovery tests that when VerifyVoteExtensionHandler panics,
+// the panic is recovered and the error contains the panic message.
+func TestABCI_VerifyVoteExtension_PanicRecovery(t *testing.T) {
+	name := t.Name()
+	db := dbm.NewMemDB()
+	app := baseapp.NewBaseApp(name, log.NewTestLogger(t), db, nil)
+
+	panicMsg := "test panic message for VerifyVoteExtension"
+	app.SetExtendVoteHandler(func(ctx sdk.Context, req *abci.RequestExtendVote) (*abci.ResponseExtendVote, error) {
+		return &abci.ResponseExtendVote{VoteExtension: []byte("extension")}, nil
+	})
+
+	app.SetVerifyVoteExtensionHandler(func(ctx sdk.Context, req *abci.RequestVerifyVoteExtension) (*abci.ResponseVerifyVoteExtension, error) {
+		panic(panicMsg)
+	})
+
+	app.SetParamStore(&paramStore{db: dbm.NewMemDB()})
+	_, err := app.InitChain(
+		&abci.RequestInitChain{
+			InitialHeight: 1,
+			ConsensusParams: &cmtproto.ConsensusParams{
+				Abci: &cmtproto.ABCIParams{
+					VoteExtensionsEnableHeight: 1,
+				},
+			},
+		},
+	)
+	require.NoError(t, err)
+
+	// Call VerifyVoteExtension which should panic and recover
+	_, err = app.VerifyVoteExtension(&abci.RequestVerifyVoteExtension{Height: 1, Hash: []byte("thehash"), VoteExtension: []byte("extension")})
+
+	// The error should contain the panic message
+	require.Error(t, err)
+	require.Contains(t, err.Error(), panicMsg)
+	require.Contains(t, err.Error(), "recovered application panic in VerifyVoteExtension")
 }
 
 // TestABCI_OnlyVerifyVoteExtension makes sure we can call VerifyVoteExtension
@@ -749,7 +826,7 @@ func TestABCI_Query_SimulateTx(t *testing.T) {
 	anteOpt := func(bapp *baseapp.BaseApp) {
 		bapp.SetAnteHandler(func(ctx sdk.Context, tx sdk.Tx, simulate bool) (newCtx sdk.Context, err error) {
 			newCtx = ctx.WithGasMeter(storetypes.NewGasMeter(gasConsumed))
-			return
+			return newCtx, err
 		})
 	}
 	suite := NewBaseAppSuite(t, anteOpt)
@@ -806,10 +883,50 @@ func TestABCI_Query_SimulateTx(t *testing.T) {
 	}
 }
 
+func TestABCI_AnteHandlerContextValuesReachMsgServer(t *testing.T) {
+	type sdkCtxKey struct{}
+	type goCtxKey struct{}
+
+	anteOpt := func(bapp *baseapp.BaseApp) {
+		bapp.SetAnteHandler(func(ctx sdk.Context, tx sdk.Tx, simulate bool) (sdk.Context, error) {
+			ctx = ctx.WithValue(sdkCtxKey{}, "sdk-value")
+			ctx = ctx.WithContext(context.WithValue(ctx.Context(), goCtxKey{}, "go-value"))
+			return ctx, nil
+		})
+	}
+
+	executed := false
+	suite := NewBaseAppSuite(t, anteOpt)
+	baseapptestutil.RegisterCounterServer(suite.baseApp.MsgServiceRouter(), mockCounterServer{
+		incrementCounterFn: func(ctx context.Context, _ *baseapptestutil.MsgCounter) (*baseapptestutil.MsgCreateCounterResponse, error) {
+			sdkCtx := sdk.UnwrapSDKContext(ctx)
+			executed = true
+			require.Equal(t, "sdk-value", sdkCtx.Value(sdkCtxKey{}))
+			require.Equal(t, "go-value", sdkCtx.Value(goCtxKey{}))
+			require.Equal(t, "sdk-value", ctx.Value(sdkCtxKey{}))
+			require.Equal(t, "go-value", ctx.Value(goCtxKey{}))
+			return &baseapptestutil.MsgCreateCounterResponse{}, nil
+		},
+	})
+
+	_, err := suite.baseApp.InitChain(&abci.RequestInitChain{
+		ConsensusParams: &cmtproto.ConsensusParams{},
+	})
+	require.NoError(t, err)
+
+	tx := newTxCounter(t, suite.txConfig, 0, 0)
+	txbz, err := suite.txConfig.TxEncoder()(tx)
+	require.NoError(t, err)
+	_, result, err := suite.baseApp.Simulate(txbz)
+	require.NoError(t, err)
+	require.NotNil(t, result)
+	require.True(t, executed)
+}
+
 func TestABCI_InvalidTransaction(t *testing.T) {
 	anteOpt := func(bapp *baseapp.BaseApp) {
 		bapp.SetAnteHandler(func(ctx sdk.Context, tx sdk.Tx, simulate bool) (newCtx sdk.Context, err error) {
-			return
+			return newCtx, err
 		})
 	}
 
@@ -1030,6 +1147,7 @@ func TestABCI_TxGasLimits(t *testing.T) {
 func TestABCI_MaxBlockGasLimits(t *testing.T) {
 	gasGranted := uint64(10)
 	anteOpt := func(bapp *baseapp.BaseApp) {
+		baseapp.EnableBlockGasMeter()(bapp)
 		bapp.SetAnteHandler(func(ctx sdk.Context, tx sdk.Tx, simulate bool) (newCtx sdk.Context, err error) {
 			newCtx = ctx.WithGasMeter(storetypes.NewGasMeter(gasGranted))
 
@@ -1047,7 +1165,7 @@ func TestABCI_MaxBlockGasLimits(t *testing.T) {
 			count, _ := parseTxMemo(t, tx)
 			newCtx.GasMeter().ConsumeGas(uint64(count), "counter-ante")
 
-			return
+			return newCtx, err
 		})
 	}
 
@@ -1148,7 +1266,7 @@ func TestABCI_GasConsumptionBadTx(t *testing.T) {
 				return newCtx, errorsmod.Wrap(sdkerrors.ErrUnauthorized, "ante handler failure")
 			}
 
-			return
+			return newCtx, err
 		})
 	}
 
@@ -1187,7 +1305,7 @@ func TestABCI_Query(t *testing.T) {
 		bapp.SetAnteHandler(func(ctx sdk.Context, tx sdk.Tx, simulate bool) (newCtx sdk.Context, err error) {
 			store := ctx.KVStore(capKey1)
 			store.Set(key, value)
-			return
+			return newCtx, err
 		})
 	}
 
@@ -1444,7 +1562,7 @@ func TestABCI_Proposal_HappyPath(t *testing.T) {
 	tx2Bytes, err := suite.txConfig.TxEncoder()(tx2)
 	require.NoError(t, err)
 
-	err = pool.Insert(sdk.Context{}, tx2)
+	err = pool.Insert(sdk.Context{}, tx2, mempool.InsertOption{})
 	require.NoError(t, err)
 
 	reqPrepareProposal := abci.RequestPrepareProposal{
@@ -1608,7 +1726,7 @@ func TestABCI_PrepareProposal_ReachedMaxBytes(t *testing.T) {
 
 	for i := range 100 {
 		tx2 := newTxCounter(t, suite.txConfig, int64(i), int64(i))
-		err := pool.Insert(sdk.Context{}, tx2)
+		err := pool.Insert(sdk.Context{}, tx2, mempool.InsertOption{})
 		require.NoError(t, err)
 	}
 
@@ -1637,7 +1755,7 @@ func TestABCI_PrepareProposal_BadEncoding(t *testing.T) {
 	require.NoError(t, err)
 
 	tx := newTxCounter(t, suite.txConfig, 0, 0)
-	err = pool.Insert(sdk.Context{}, tx)
+	err = pool.Insert(sdk.Context{}, tx, mempool.InsertOption{})
 	require.NoError(t, err)
 
 	reqPrepareProposal := abci.RequestPrepareProposal{
@@ -1675,7 +1793,7 @@ func TestABCI_PrepareProposal_OverGasUnderBytes(t *testing.T) {
 		builder.SetGasLimit(10)
 		setTxSignature(t, builder, uint64(i))
 
-		err := pool.Insert(sdk.Context{}, builder.GetTx())
+		err := pool.Insert(sdk.Context{}, builder.GetTx(), mempool.InsertOption{GasWanted: 10})
 		require.NoError(t, err)
 	}
 
@@ -1715,7 +1833,7 @@ func TestABCI_PrepareProposal_MaxGas(t *testing.T) {
 		builder.SetGasLimit(10)
 		setTxSignature(t, builder, uint64(i))
 
-		err := pool.Insert(sdk.Context{}, builder.GetTx())
+		err := pool.Insert(sdk.Context{}, builder.GetTx(), mempool.InsertOption{GasWanted: 10})
 		require.NoError(t, err)
 	}
 
@@ -1758,7 +1876,7 @@ func TestABCI_PrepareProposal_Failures(t *testing.T) {
 	failTx := newTxCounter(t, suite.txConfig, 1, 1)
 	failTx = setFailOnAnte(t, suite.txConfig, failTx, true)
 
-	err = pool.Insert(sdk.Context{}, failTx)
+	err = pool.Insert(sdk.Context{}, failTx, mempool.InsertOption{})
 	require.NoError(t, err)
 	require.Equal(t, 2, pool.CountTx())
 
@@ -2462,7 +2580,7 @@ func TestABCI_Proposal_FailReCheckTx(t *testing.T) {
 	tx2Bytes, err := suite.txConfig.TxEncoder()(tx2)
 	require.NoError(t, err)
 
-	err = pool.Insert(sdk.Context{}, tx2)
+	err = pool.Insert(sdk.Context{}, tx2, mempool.InsertOption{})
 	require.NoError(t, err)
 
 	require.Equal(t, 2, pool.CountTx())
@@ -2534,4 +2652,106 @@ func TestFinalizeBlockDeferResponseHandle(t *testing.T) {
 	})
 	require.Empty(t, res)
 	require.NotEmpty(t, err)
+}
+
+// TestABCI_Race_GRPC_Query_During_Commit reproduces the scenario reported in
+// #22368: a gRPC-style query goroutine calling BaseApp.Query while another
+// goroutine drives FinalizeBlock/Commit in a tight loop. With prior racy
+// state-management code (before the state.Manager / state.State RW-mutex
+// work in #24655 and follow-ups), `go test -race` would flag a DATA RACE on
+// fields touched by Commit and read by CreateQueryContext. This test guards
+// against any regression.
+func TestABCI_Race_GRPC_Query_During_Commit(t *testing.T) {
+	suite := NewBaseAppSuite(t, baseapp.SetChainID("test-chain-id"))
+	app := suite.baseApp
+
+	_, err := app.InitChain(&abci.RequestInitChain{
+		ChainId:         "test-chain-id",
+		ConsensusParams: &cmtproto.ConsensusParams{Block: &cmtproto.BlockParams{MaxGas: 5_000_000}},
+		InitialHeight:   1,
+	})
+	require.NoError(t, err)
+	_, err = app.Commit()
+	require.NoError(t, err)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	var queries atomic.Uint64
+
+	queryLoop := func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			default:
+				// height=0 forces app.Query to read app.LastBlockHeight()
+				// and CreateQueryContext to walk both check + finalize
+				// states. Path is intentionally invalid; we only care
+				// about the state-access path executing without races.
+				_, _ = app.Query(ctx, &abci.RequestQuery{Path: "/store/main/key", Data: []byte("k"), Height: 0})
+				queries.Add(1)
+			}
+		}
+	}
+
+	for i := 0; i < 16; i++ {
+		go queryLoop()
+	}
+
+	for i := 0; i < 200; i++ {
+		_, err = app.FinalizeBlock(&abci.RequestFinalizeBlock{Height: app.LastBlockHeight() + 1})
+		require.NoError(t, err)
+		_, err = app.Commit()
+		require.NoError(t, err)
+	}
+
+	cancel()
+	require.Greater(t, queries.Load(), uint64(0), "no concurrent queries ran")
+}
+
+func TestABCI_Race_Commit_Query(t *testing.T) {
+	suite := NewBaseAppSuite(t, baseapp.SetChainID("test-chain-id"))
+	app := suite.baseApp
+
+	_, err := app.InitChain(&abci.RequestInitChain{
+		ChainId:         "test-chain-id",
+		ConsensusParams: &cmtproto.ConsensusParams{Block: &cmtproto.BlockParams{MaxGas: 5000000}},
+		InitialHeight:   1,
+	})
+	require.NoError(t, err)
+	_, err = app.Commit()
+	require.NoError(t, err)
+
+	counter := atomic.Uint64{}
+	counter.Store(0)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	queryCreator := func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			default:
+				_, err := app.CreateQueryContextWithCheckHeader(0, false, false)
+				require.NoError(t, err)
+
+				counter.Add(1)
+			}
+		}
+	}
+
+	for i := 0; i < 100; i++ {
+		go queryCreator()
+	}
+
+	for i := 0; i < 1000; i++ {
+		_, err = app.FinalizeBlock(&abci.RequestFinalizeBlock{Height: app.LastBlockHeight() + 1})
+		require.NoError(t, err)
+
+		_, err = app.Commit()
+		require.NoError(t, err)
+	}
+
+	cancel()
+
+	require.Equal(t, int64(1001), app.GetContextForCheckTx(nil).BlockHeight())
 }

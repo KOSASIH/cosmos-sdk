@@ -186,7 +186,7 @@ func isNilErr(err error) bool {
 // it will be labeled as internal error.
 //
 // If err is nil, this returns nil, avoiding the need for an if statement when
-// wrapping a error returned at the end of a function
+// wrapping an error returned at the end of a function
 func Wrap(err error, description string) error {
 	if err == nil {
 		return nil
@@ -272,6 +272,15 @@ func (e *wrappedError) GRPCStatus() *grpcstatus.Status {
 			w = x.Cause()
 		}
 		if x == nil {
+			// Standard wrappers expose Unwrap instead of the legacy Cause method.
+			var hasStatus interface {
+				GRPCStatus() *grpcstatus.Status
+			}
+			if errors.As(w, &hasStatus) {
+				if status := hasStatus.GRPCStatus(); status != nil {
+					return grpcstatus.New(status.Code(), fmt.Sprintf("%s: %s", status.Message(), e.msg))
+				}
+			}
 			return grpcstatus.New(grpccodes.Unknown, e.msg)
 		}
 	}

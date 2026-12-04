@@ -8,14 +8,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	storetypes "cosmossdk.io/store/types"
-	"cosmossdk.io/x/feegrant"
-	"cosmossdk.io/x/feegrant/module"
-
+	storetypes "github.com/cosmos/cosmos-sdk/store/v2/types"
 	"github.com/cosmos/cosmos-sdk/testutil"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	moduletestutil "github.com/cosmos/cosmos-sdk/types/module/testutil"
 	banktypes "github.com/cosmos/cosmos-sdk/x/bank/types"
+	"github.com/cosmos/cosmos-sdk/x/feegrant"
+	"github.com/cosmos/cosmos-sdk/x/feegrant/module"
 )
 
 func TestFilteredFeeValidAllow(t *testing.T) {
@@ -114,7 +113,7 @@ func TestFilteredFeeValidAllow(t *testing.T) {
 			blockTime: now,
 			accept:    false,
 		},
-		"with out spend limit": {
+		"without spend limit": {
 			allowance: &feegrant.BasicAllowance{
 				Expiration: &oneHour,
 			},
@@ -168,7 +167,8 @@ func TestFilteredFeeValidAllow(t *testing.T) {
 				newGrant, err := feegrant.NewGrant(
 					sdk.AccAddress(grant.Granter),
 					sdk.AccAddress(grant.Grantee),
-					allowance)
+					allowance,
+				)
 				require.NoError(t, err)
 
 				// save the grant

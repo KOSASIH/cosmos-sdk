@@ -16,12 +16,11 @@ jobs:
     runs-on: depot-ubuntu-22.04-4
     steps:
       - name: Check out code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7.1.0
         with:
-          go-version: "1.23"
-          check-latest: true
+          go-version-file: "go.mod"
       - name: Run go mod tidy
         run: ./scripts/go-mod-tidy-all.sh
       - name: Check for diffs
@@ -36,12 +35,11 @@ jobs:
     runs-on: depot-ubuntu-22.04-4
     steps:
       - name: Check out code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7.1.0
         with:
-          go-version: "1.23"
-          check-latest: true
+          go-version-file: "go.mod"
       - name: Generate mocks
         run: make mocks
       - name: Check for diffs

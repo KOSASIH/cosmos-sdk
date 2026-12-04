@@ -13,9 +13,10 @@ import (
 	"sync"
 
 	errorsmod "cosmossdk.io/errors"
-	"cosmossdk.io/log"
-	"cosmossdk.io/store/snapshots/types"
-	storetypes "cosmossdk.io/store/types"
+	"cosmossdk.io/log/v2"
+
+	"github.com/cosmos/cosmos-sdk/store/v2/snapshots/types"
+	storetypes "github.com/cosmos/cosmos-sdk/store/v2/types"
 )
 
 // Manager manages snapshot and restore operations for an app, making sure only a single
@@ -38,6 +39,8 @@ type Manager struct {
 	opts  types.SnapshotOptions
 	// multistore is the store from which snapshots are taken.
 	multistore types.Snapshotter
+	lifecycle  types.SnapshotLifecycle
+	announcer  types.SnapshotAnnouncer
 	logger     log.Logger
 
 	mtx               sync.Mutex
@@ -69,17 +72,26 @@ const (
 	snapshotMaxItemSize = int(64e6) // SDK has no key/value size limit, so we set an arbitrary limit
 )
 
-var ErrOptsZeroSnapshotInterval = errors.New("snaphot-interval must not be 0")
+var ErrOptsZeroSnapshotInterval = errors.New("snapshot-interval must not be 0")
 
 // NewManager creates a new manager.
 func NewManager(store *Store, opts types.SnapshotOptions, multistore types.Snapshotter, extensions map[string]types.ExtensionSnapshotter, logger log.Logger) *Manager {
 	if extensions == nil {
 		extensions = map[string]types.ExtensionSnapshotter{}
 	}
+	var lifecycle types.SnapshotLifecycle
+	var announcer types.SnapshotAnnouncer
+	if v, ok := multistore.(types.SnapshotLifecycle); ok {
+		lifecycle = v
+	} else if v, ok := multistore.(types.SnapshotAnnouncer); ok {
+		announcer = v
+	}
 	return &Manager{
 		store:      store,
 		opts:       opts,
 		multistore: multistore,
+		lifecycle:  lifecycle,
+		announcer:  announcer,
 		extensions: extensions,
 		logger:     logger,
 	}
@@ -96,7 +108,7 @@ func (m *Manager) RegisterExtensions(extensions ...types.ExtensionSnapshotter) e
 			return fmt.Errorf("duplicated snapshotter name: %s", name)
 		}
 		if !IsFormatSupported(extension, extension.SnapshotFormat()) {
-			return fmt.Errorf("snapshotter don't support it's own snapshot format: %s %d", name, extension.SnapshotFormat())
+			return fmt.Errorf("snapshotter doesn't support its own snapshot format: %s %d", name, extension.SnapshotFormat())
 		}
 		m.extensions[name] = extension
 	}
@@ -165,8 +177,6 @@ func (m *Manager) Create(height uint64) (*types.Snapshot, error) {
 		return nil, errorsmod.Wrap(storetypes.ErrLogic, "no snapshot store configured")
 	}
 
-	defer m.multistore.PruneSnapshotHeight(int64(height))
-
 	err := m.begin(opSnapshot)
 	if err != nil {
 		return nil, err
@@ -182,11 +192,32 @@ func (m *Manager) Create(height uint64) (*types.Snapshot, error) {
 			"a more recent snapshot already exists at height %v", latest.Height)
 	}
 
+	if m.lifecycle != nil {
+		m.lifecycle.StartSnapshot(int64(height))
+	} else if m.announcer != nil {
+		m.announcer.AnnounceSnapshotHeight(int64(height))
+	}
+
 	// Spawn goroutine to generate snapshot chunks and pass their io.ReadClosers through a channel
 	ch := make(chan io.ReadCloser)
 	go m.createSnapshot(height, ch)
 
-	return m.store.Save(height, types.CurrentFormat, ch)
+	snapshot, err := m.store.Save(height, types.CurrentFormat, ch)
+	if err != nil {
+		if m.lifecycle != nil {
+			m.lifecycle.FailSnapshot(int64(height))
+		} else if m.announcer != nil {
+			m.multistore.PruneSnapshotHeight(int64(height))
+		}
+		return nil, err
+	}
+
+	if m.lifecycle != nil {
+		m.lifecycle.CompleteSnapshot(int64(height))
+	} else {
+		m.multistore.PruneSnapshotHeight(int64(height))
+	}
+	return snapshot, nil
 }
 
 // createSnapshot do the heavy work of snapshotting after the validations of request are done

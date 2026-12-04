@@ -6,7 +6,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"cosmossdk.io/depinject"
-	"cosmossdk.io/log"
+	"cosmossdk.io/log/v2"
 
 	simtestutil "github.com/cosmos/cosmos-sdk/testutil/sims"
 	authkeeper "github.com/cosmos/cosmos-sdk/x/auth/keeper"
@@ -22,7 +22,8 @@ func TestItCreatesModuleAccountOnInitBlock(t *testing.T) {
 		depinject.Configs(
 			testutil.AppConfig,
 			depinject.Supply(log.NewNopLogger()),
-		), &accountKeeper)
+		), &accountKeeper,
+	)
 	require.NoError(t, err)
 
 	ctx := app.NewContext(false)

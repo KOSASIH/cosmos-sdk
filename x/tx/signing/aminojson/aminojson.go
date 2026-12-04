@@ -9,9 +9,10 @@ import (
 	"google.golang.org/protobuf/reflect/protoregistry"
 
 	signingv1beta1 "cosmossdk.io/api/cosmos/tx/signing/v1beta1"
-	"cosmossdk.io/x/tx/decode"
-	"cosmossdk.io/x/tx/signing"
-	"cosmossdk.io/x/tx/signing/aminojson/internal/aminojsonpb"
+
+	"github.com/cosmos/cosmos-sdk/x/tx/decode"
+	"github.com/cosmos/cosmos-sdk/x/tx/signing"
+	"github.com/cosmos/cosmos-sdk/x/tx/signing/aminojson/internal/aminojsonpb"
 )
 
 // SignModeHandler implements the SIGN_MODE_LEGACY_AMINO_JSON signing mode.
@@ -62,7 +63,8 @@ func (h SignModeHandler) Mode() signingv1beta1.SignMode {
 func (h SignModeHandler) GetSignBytes(_ context.Context, signerData signing.SignerData, txData signing.TxData) ([]byte, error) {
 	body := txData.Body
 	_, err := decode.RejectUnknownFields(
-		txData.BodyBytes, body.ProtoReflect().Descriptor(), false, h.fileResolver)
+		txData.BodyBytes, body.ProtoReflect().Descriptor(), false, h.fileResolver,
+	)
 	if err != nil {
 		return nil, err
 	}

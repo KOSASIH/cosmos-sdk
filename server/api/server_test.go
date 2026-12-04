@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/golang/protobuf/proto" //nolint:staticcheck // grpc-gateway uses deprecated golang/protobuf
+	"github.com/golang/protobuf/proto" //nolint:staticcheck // needed for testing
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 	"google.golang.org/grpc/codes"
@@ -28,7 +28,6 @@ import (
 	_ "github.com/cosmos/cosmos-sdk/x/bank"
 	banktypes "github.com/cosmos/cosmos-sdk/x/bank/types"
 	_ "github.com/cosmos/cosmos-sdk/x/genutil"
-	_ "github.com/cosmos/cosmos-sdk/x/params"
 	_ "github.com/cosmos/cosmos-sdk/x/staking"
 )
 
@@ -74,7 +73,8 @@ func (s *GRPCWebTestSuite) Test_Latest_Validators() {
 		headers, trailers, responses, err := s.makeGrpcRequest(
 			"/cosmos.base.tendermint.v1beta1.Service/GetLatestValidatorSet",
 			headerWithFlag(),
-			serializeProtoMessages([]proto.Message{&cmtservice.GetLatestValidatorSetRequest{}}), false)
+			serializeProtoMessages([]proto.Message{&cmtservice.GetLatestValidatorSetRequest{}}), false,
+		)
 
 		s.Require().NoError(err)
 		s.Require().Equal(1, len(responses))
@@ -94,7 +94,8 @@ func (s *GRPCWebTestSuite) Test_Total_Supply() {
 		headers, trailers, responses, err := s.makeGrpcRequest(
 			"/cosmos.bank.v1beta1.Query/TotalSupply",
 			headerWithFlag(),
-			serializeProtoMessages([]proto.Message{&banktypes.QueryTotalSupplyRequest{}}), false)
+			serializeProtoMessages([]proto.Message{&banktypes.QueryTotalSupplyRequest{}}), false,
+		)
 
 		s.Require().NoError(err)
 		s.Require().Equal(1, len(responses))
@@ -252,7 +253,7 @@ func readTrailersFromBytes(t *testing.T, dataBytes []byte) Trailer {
 
 	// First, read bytes as MIME headers.
 	// However, it normalizes header names by textproto.CanonicalMIMEHeaderKey.
-	// In the next step, replace header names by raw one.
+	// In the next step, replace header names by raw ones.
 	mimeHeader, err := tp.ReadMIMEHeader()
 	if err == nil {
 		return Trailer{}
@@ -298,7 +299,7 @@ func HTTPTrailerToGrpcWebTrailer(httpTrailer http.Header) Trailer {
 	return Trailer{trailer{httpTrailer}}
 }
 
-// gRPC-Web spec says that must use lower-case header/trailer names.
+// gRPC-Web spec says that we must use lower-case header/trailer names.
 // See "HTTP wire protocols" section in
 // https://github.com/grpc/grpc/blob/master/doc/PROTOCOL-WEB.md#protocol-differences-vs-grpc-over-http2
 type trailer struct {

@@ -5,7 +5,6 @@ import (
 )
 
 const (
-	// module name
 	ModuleName = "auth"
 
 	// StoreKey is string representation of the store key for auth
@@ -22,8 +21,9 @@ var (
 	// AddressStoreKeyPrefix prefix for account-by-address store
 	AddressStoreKeyPrefix = collections.NewPrefix(1)
 
-	// GlobalAccountNumberKey identifies the prefix where the monotonically increasing
+	// Deprecated: GlobalAccountNumberKey identifies the prefix where the monotonically increasing
 	// account number is stored.
+	// This storage is deprecated as of 0.45, but left here to prevent future use of the ID
 	GlobalAccountNumberKey = collections.NewPrefix(2)
 
 	// AccountNumberStoreKeyPrefix prefix for account-by-id store
@@ -32,6 +32,6 @@ var (
 	// UnorderedNoncesKey prefix for the unordered sequence storage.
 	UnorderedNoncesKey = collections.NewPrefix(90)
 
-	// legacy param key for global account number
+	// LegacyGlobalAccountNumberKey is the legacy param key for global account number
 	LegacyGlobalAccountNumberKey = []byte("globalAccountNumber")
 )

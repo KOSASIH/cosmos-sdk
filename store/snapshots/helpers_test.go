@@ -6,6 +6,7 @@ import (
 	"compress/zlib"
 	"crypto/sha256"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"testing"
@@ -16,10 +17,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	errorsmod "cosmossdk.io/errors"
-	"cosmossdk.io/log"
-	"cosmossdk.io/store/snapshots"
-	snapshottypes "cosmossdk.io/store/snapshots/types"
-	"cosmossdk.io/store/types"
+	"cosmossdk.io/log/v2"
+
+	"github.com/cosmos/cosmos-sdk/store/v2/snapshots"
+	snapshottypes "github.com/cosmos/cosmos-sdk/store/v2/snapshots/types"
+	"github.com/cosmos/cosmos-sdk/store/v2/types"
 )
 
 func checksums(slice [][]byte) [][]byte {
@@ -62,7 +64,7 @@ func readChunks(chunks <-chan io.ReadCloser) [][]byte {
 	return bodies
 }
 
-// snapshotItems serialize a array of bytes as SnapshotItem_ExtensionPayload, and return the chunks.
+// snapshotItems serialize an array of bytes as SnapshotItem_ExtensionPayload, and return the chunks.
 func snapshotItems(items [][]byte, ext snapshottypes.ExtensionSnapshotter) [][]byte {
 	// copy the same parameters from the code
 	snapshotChunkSize := uint64(10e6)
@@ -108,8 +110,15 @@ func snapshotItems(items [][]byte, ext snapshottypes.ExtensionSnapshotter) [][]b
 
 type mockSnapshotter struct {
 	items            [][]byte
+	announcedHeights map[int64]struct{}
 	prunedHeights    map[int64]struct{}
 	snapshotInterval uint64
+	snapshotStarted  chan struct{}
+	snapshotRelease  chan struct{}
+}
+
+func (m *mockSnapshotter) StartSnapshot(height int64) {
+	m.announcedHeights[height] = struct{}{}
 }
 
 func (m *mockSnapshotter) Restore(
@@ -143,6 +152,10 @@ func (m *mockSnapshotter) Restore(
 }
 
 func (m *mockSnapshotter) Snapshot(height uint64, protoWriter protoio.Writer) error {
+	if m.snapshotStarted != nil {
+		close(m.snapshotStarted)
+		<-m.snapshotRelease
+	}
 	for _, item := range m.items {
 		if err := snapshottypes.WriteExtensionPayload(protoWriter, item); err != nil {
 			return err
@@ -160,7 +173,18 @@ func (m *mockSnapshotter) SupportedFormats() []uint32 {
 }
 
 func (m *mockSnapshotter) PruneSnapshotHeight(height int64) {
+	if _, ok := m.announcedHeights[height]; !ok {
+		panic(fmt.Sprintf("snap height %d was not announced", height))
+	}
 	m.prunedHeights[height] = struct{}{}
+}
+
+func (m *mockSnapshotter) CompleteSnapshot(height int64) {
+	m.PruneSnapshotHeight(height)
+}
+
+func (m *mockSnapshotter) FailSnapshot(height int64) {
+	delete(m.announcedHeights, height)
 }
 
 func (m *mockSnapshotter) GetSnapshotInterval() uint64 {
@@ -171,9 +195,70 @@ func (m *mockSnapshotter) SetSnapshotInterval(snapshotInterval uint64) {
 	m.snapshotInterval = snapshotInterval
 }
 
-type mockErrorSnapshotter struct{}
-
 var _ snapshottypes.Snapshotter = (*mockErrorSnapshotter)(nil)
+
+type mockErrorSnapshotter struct {
+	prunedHeights   map[int64]struct{}
+	canceledHeights map[int64]struct{}
+}
+
+type snapshotterWithoutLifecycle struct {
+	snapshottypes.Snapshotter
+	prunedHeights map[int64]struct{}
+}
+
+func (m *snapshotterWithoutLifecycle) PruneSnapshotHeight(height int64) {
+	m.prunedHeights[height] = struct{}{}
+}
+
+type legacySnapshotter struct {
+	inner *mockSnapshotter
+}
+
+type failingLegacySnapshotter struct {
+	*legacySnapshotter
+}
+
+func (m *legacySnapshotter) AnnounceSnapshotHeight(height int64) {
+	m.inner.announcedHeights[height] = struct{}{}
+}
+
+func (m *legacySnapshotter) Snapshot(height uint64, protoWriter protoio.Writer) error {
+	return m.inner.Snapshot(height, protoWriter)
+}
+
+func (m *legacySnapshotter) Restore(
+	height uint64, format uint32, protoReader protoio.Reader,
+) (snapshottypes.SnapshotItem, error) {
+	return m.inner.Restore(height, format, protoReader)
+}
+
+func (m *legacySnapshotter) SnapshotFormat() uint32 {
+	return m.inner.SnapshotFormat()
+}
+
+func (m *legacySnapshotter) SupportedFormats() []uint32 {
+	return m.inner.SupportedFormats()
+}
+
+func (m *legacySnapshotter) PruneSnapshotHeight(height int64) {
+	m.inner.PruneSnapshotHeight(height)
+}
+
+func (m *legacySnapshotter) GetSnapshotInterval() uint64 {
+	return m.inner.GetSnapshotInterval()
+}
+
+func (m *legacySnapshotter) SetSnapshotInterval(snapshotInterval uint64) {
+	m.inner.SetSnapshotInterval(snapshotInterval)
+}
+
+func (m *failingLegacySnapshotter) Snapshot(height uint64, protoWriter protoio.Writer) error {
+	return errors.New("mock snapshot error")
+}
+
+func (m *mockErrorSnapshotter) StartSnapshot(height int64) {
+}
 
 func (m *mockErrorSnapshotter) Snapshot(height uint64, protoWriter protoio.Writer) error {
 	return errors.New("mock snapshot error")
@@ -194,6 +279,15 @@ func (m *mockErrorSnapshotter) SupportedFormats() []uint32 {
 }
 
 func (m *mockErrorSnapshotter) PruneSnapshotHeight(height int64) {
+	m.prunedHeights[height] = struct{}{}
+}
+
+func (m *mockErrorSnapshotter) CompleteSnapshot(height int64) {
+	m.PruneSnapshotHeight(height)
+}
+
+func (m *mockErrorSnapshotter) FailSnapshot(height int64) {
+	m.canceledHeights[height] = struct{}{}
 }
 
 func (m *mockErrorSnapshotter) GetSnapshotInterval() uint64 {
@@ -239,15 +333,17 @@ func setupBusyManager(t *testing.T) *snapshots.Manager {
 
 // hungSnapshotter can be used to test operations in progress. Call close to end the snapshot.
 type hungSnapshotter struct {
-	ch               chan struct{}
-	prunedHeights    map[int64]struct{}
-	snapshotInterval uint64
+	ch                   chan struct{}
+	announcedSnapHeights map[int64]struct{}
+	prunedHeights        map[int64]struct{}
+	snapshotInterval     uint64
 }
 
 func newHungSnapshotter() *hungSnapshotter {
 	return &hungSnapshotter{
-		ch:            make(chan struct{}),
-		prunedHeights: make(map[int64]struct{}),
+		ch:                   make(chan struct{}),
+		announcedSnapHeights: make(map[int64]struct{}),
+		prunedHeights:        make(map[int64]struct{}),
 	}
 }
 
@@ -260,8 +356,23 @@ func (m *hungSnapshotter) Snapshot(height uint64, protoWriter protoio.Writer) er
 	return nil
 }
 
+func (m *hungSnapshotter) StartSnapshot(height int64) {
+	m.announcedSnapHeights[height] = struct{}{}
+}
+
 func (m *hungSnapshotter) PruneSnapshotHeight(height int64) {
+	if _, ok := m.announcedSnapHeights[height]; !ok {
+		panic(fmt.Sprintf("snap height %d was not announced", height))
+	}
 	m.prunedHeights[height] = struct{}{}
+}
+
+func (m *hungSnapshotter) CompleteSnapshot(height int64) {
+	m.PruneSnapshotHeight(height)
+}
+
+func (m *hungSnapshotter) FailSnapshot(height int64) {
+	delete(m.announcedSnapHeights, height)
 }
 
 func (m *hungSnapshotter) SetSnapshotInterval(snapshotInterval uint64) {
@@ -323,7 +434,7 @@ func (s *extSnapshotter) RestoreExtension(_ uint64, _ uint32, payloadReader snap
 	return nil
 }
 
-// GetTempDir returns a writable temporary director for the test to use.
+// GetTempDir returns a writable temporary directory for the test to use.
 func GetTempDir(tb testing.TB) string {
 	tb.Helper()
 	// os.MkDir() is used instead of testing.T.TempDir()

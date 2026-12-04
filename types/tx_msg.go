@@ -29,14 +29,14 @@ type (
 		GetSigners() []AccAddress
 	}
 
-	// Fee defines an interface for an application application-defined concrete
+	// Fee defines an interface for an application-defined concrete
 	// transaction type to be able to set and return the transaction fee.
 	Fee interface {
 		GetGas() uint64
 		GetAmount() Coins
 	}
 
-	// Signature defines an interface for an application application-defined
+	// Signature defines an interface for an application-defined
 	// concrete transaction type to be able to set and return transaction signatures.
 	Signature interface {
 		GetPubKey() cryptotypes.PubKey
@@ -105,6 +105,11 @@ type (
 		// ValidateBasic does a simple validation check that
 		// doesn't require access to any other information.
 		ValidateBasic() error
+	}
+
+	// GasTx defines an interface for a transaction that contains gas wanted for mempool
+	GasTx interface {
+		GetGas() uint64
 	}
 )
 

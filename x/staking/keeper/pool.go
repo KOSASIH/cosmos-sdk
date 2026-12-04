@@ -19,6 +19,13 @@ func (k Keeper) GetNotBondedPool(ctx context.Context) (notBondedPool sdk.ModuleA
 	return k.authKeeper.GetModuleAccount(ctx, types.NotBondedPoolName)
 }
 
+// GetKeyRotationFeePool returns the key rotation fee pool's module account.
+// Consensus key rotation fees are routed through this account before being
+// burned.
+func (k Keeper) GetKeyRotationFeePool(ctx context.Context) (keyRotationFeePool sdk.ModuleAccountI) {
+	return k.authKeeper.GetModuleAccount(ctx, types.KeyRotationFeePoolName)
+}
+
 // bondedTokensToNotBonded transfers coins from the bonded to the not bonded pool within staking
 func (k Keeper) bondedTokensToNotBonded(ctx context.Context, tokens math.Int) error {
 	bondDenom, err := k.BondDenom(ctx)
@@ -75,8 +82,8 @@ func (k Keeper) burnNotBondedTokens(ctx context.Context, amt math.Int) error {
 	return k.bankKeeper.BurnCoins(ctx, types.NotBondedPoolName, coins)
 }
 
-// TotalBondedTokens total staking tokens supply which is bonded
-func (k Keeper) TotalBondedTokens(ctx context.Context) (math.Int, error) {
+// TotalValidatorPower total validator power based on the bonded supply for the staking implementation
+func (k Keeper) TotalValidatorPower(ctx context.Context) (math.Int, error) {
 	bondedPool := k.GetBondedPool(ctx)
 	bondDenom, err := k.BondDenom(ctx)
 	if err != nil {
@@ -102,7 +109,7 @@ func (k Keeper) BondedRatio(ctx context.Context) (math.LegacyDec, error) {
 	}
 
 	if stakeSupply.IsPositive() {
-		totalBonded, err := k.TotalBondedTokens(ctx)
+		totalBonded, err := k.TotalValidatorPower(ctx)
 		if err != nil {
 			return math.LegacyZeroDec(), err
 		}

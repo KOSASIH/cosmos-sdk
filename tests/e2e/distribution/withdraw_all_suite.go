@@ -23,19 +23,18 @@ import (
 type WithdrawAllTestSuite struct {
 	suite.Suite
 
-	externalPoolEnabled bool
-	cfg                 network.Config
-	network             *network.Network
+	cfg     network.Config
+	network *network.Network
 }
 
-func NewWithdrawAllTestSuite(externalPoolEnabled bool) *WithdrawAllTestSuite {
-	return &WithdrawAllTestSuite{externalPoolEnabled: externalPoolEnabled}
+func NewWithdrawAllTestSuite() *WithdrawAllTestSuite {
+	return &WithdrawAllTestSuite{}
 }
 
 func (s *WithdrawAllTestSuite) SetupSuite() {
 	s.T().Log("setting up withdraw all e2e test suite")
 
-	cfg := initNetworkConfig(s.T(), s.externalPoolEnabled)
+	cfg := initNetworkConfig(s.T())
 	cfg.NumValidators = 2
 	s.cfg = cfg
 
@@ -46,14 +45,14 @@ func (s *WithdrawAllTestSuite) SetupSuite() {
 	s.Require().NoError(s.network.WaitForNextBlock())
 }
 
-// TearDownSuite cleans up the curret test network after _each_ test.
+// TearDownSuite cleans up the current test network after _each_ test.
 func (s *WithdrawAllTestSuite) TearDownSuite() {
 	s.T().Log("tearing down withdraw all e2e test suite")
 	s.network.Cleanup()
 }
 
-// This test requires multiple validators, if I add this test to `E2ETestSuite` by increasing
-// `NumValidators` the existing tests are leading to non-determnism so created new suite for this test.
+// TestNewWithdrawAllRewardsGenerateOnly requires multiple validators, if I add this test to `E2ETestSuite` by increasing
+// `NumValidators` the existing tests are leading to non-determinism so created new suite for this test.
 func (s *WithdrawAllTestSuite) TestNewWithdrawAllRewardsGenerateOnly() {
 	require := s.Require()
 	val := s.network.Validators[0]

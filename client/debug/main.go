@@ -75,7 +75,7 @@ func getCodecInterfaces() *cobra.Command {
 	}
 }
 
-// getCodecInterfaceImpls creates and returns a new cmd used for listing all registered implemenations of a given interface on the application codec.
+// getCodecInterfaceImpls creates and returns a new cmd used for listing all registered implementations of a given interface on the application codec.
 func getCodecInterfaceImpls() *cobra.Command {
 	return &cobra.Command{
 		Use:   "list-implementations [interface]",
@@ -104,7 +104,7 @@ func PubkeyCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "pubkey [pubkey]",
 		Short: "Decode a pubkey from proto JSON",
-		Long: fmt.Sprintf(`Decode a pubkey from proto JSON and display it's address.
+		Long: fmt.Sprintf(`Decode a pubkey from proto JSON and display its address.
 
 Example:
 $ %s debug pubkey '{"@type":"/cosmos.crypto.secp256k1.PubKey","key":"AurroA7jvfPd1AadmmOvWM2rJSwipXfRf8yD6pLbA2DJ"}'
@@ -178,7 +178,7 @@ func getPubKeyFromRawString(pkstr, keytype string) (cryptotypes.PubKey, error) {
 func PubkeyRawCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "pubkey-raw [pubkey] -t [{ed25519, secp256k1}]",
-		Short: "Decode a ED25519 or secp256k1 pubkey from hex, base64, or bech32",
+		Short: "Decode an ED25519 or secp256k1 pubkey from hex, base64, or bech32",
 		Long:  "Decode a pubkey from hex, base64, or bech32.",
 		Example: fmt.Sprintf(`
 %s debug pubkey-raw 8FCA9D6D1F80947FD5E9A05309259746F5F72541121766D5F921339DD061174A
@@ -303,7 +303,7 @@ func RawBytesCmd() *cobra.Command {
 		Long:    "Convert raw-bytes to hex.",
 		Example: fmt.Sprintf("%s debug raw-bytes '[72 101 108 108 111 44 32 112 108 97 121 103 114 111 117 110 100]'", version.AppName),
 		Args:    cobra.ExactArgs(1),
-		RunE: func(_ *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			stringBytes := args[0]
 			stringBytes = strings.Trim(stringBytes, "[")
 			stringBytes = strings.Trim(stringBytes, "]")
@@ -311,13 +311,13 @@ func RawBytesCmd() *cobra.Command {
 
 			byteArray := []byte{}
 			for _, s := range spl {
-				b, err := strconv.ParseInt(s, 10, 8)
+				b, err := strconv.ParseUint(s, 10, 8)
 				if err != nil {
 					return err
 				}
 				byteArray = append(byteArray, byte(b))
 			}
-			fmt.Printf("%X\n", byteArray)
+			cmd.Printf("%X\n", byteArray)
 			return nil
 		},
 	}

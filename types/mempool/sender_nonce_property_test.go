@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
 
-	"cosmossdk.io/log"
+	"cosmossdk.io/log/v2"
 
 	cryptotypes "github.com/cosmos/cosmos-sdk/crypto/types"
 	sdk "github.com/cosmos/cosmos-sdk/types"
@@ -23,7 +23,7 @@ var (
 
 // Property Based Testing
 // Split the senders tx in independent slices and then test the following properties in each slice
-// same elements input on the mempool should be in the output except for sender nonce duplicates, which are overwritten by the later duplicate entries.
+// same elements input to the mempool should be in the output except for sender nonce duplicates, which are overwritten by the later duplicate entries.
 // for every sender transaction tx_n, tx_0.nonce < tx_1.nonce ... < tx_n.nonce
 
 func AddressGenerator(t *rapid.T) *rapid.Generator[sdk.AccAddress] {
@@ -55,7 +55,7 @@ func testMempoolProperties(t *rapid.T) {
 	senderTxRaw := getSenderTxMap(txs)
 
 	for _, tx := range txs {
-		err := mp.Insert(ctx, tx)
+		err := mp.Insert(ctx, tx, mempool.InsertOption{})
 		require.NoError(t, err)
 	}
 
@@ -96,7 +96,7 @@ func fetchAllTxs(iterator mempool.Iterator) []testTx {
 	var txs []testTx
 	for iterator != nil {
 		tx := iterator.Tx()
-		txs = append(txs, tx.(testTx))
+		txs = append(txs, tx.Tx.(testTx))
 		i := iterator.Next()
 		iterator = i
 	}

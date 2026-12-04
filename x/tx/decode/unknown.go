@@ -14,6 +14,9 @@ import (
 
 const bit11NonCritical = 1 << 10
 
+// maxAnyNestingDepth caps recursion cost from chained Any redirections; 64 exceeds any legitimate nesting.
+const maxAnyNestingDepth = 64
+
 var (
 	anyDesc     = (&anypb.Any{}).ProtoReflect().Descriptor()
 	anyFullName = anyDesc.FullName()
@@ -33,8 +36,7 @@ func RejectUnknownFieldsStrict(bz []byte, msg protoreflect.MessageDescriptor, re
 // This function traverses inside of messages nested via google.protobuf.Any. It does not do any deserialization of the proto.Message.
 // An AnyResolver must be provided for traversing inside google.protobuf.Any's.
 func RejectUnknownFields(bz []byte, desc protoreflect.MessageDescriptor, allowUnknownNonCriticals bool, resolver protodesc.Resolver) (hasUnknownNonCriticals bool, err error) {
-	// recursion limit with same default as https://github.com/protocolbuffers/protobuf-go/blob/v1.35.2/encoding/protowire/wire.go#L28
-	return doRejectUnknownFields(bz, desc, allowUnknownNonCriticals, resolver, 10_000)
+	return doRejectUnknownFields(bz, desc, allowUnknownNonCriticals, resolver, maxAnyNestingDepth)
 }
 
 func doRejectUnknownFields(
@@ -71,7 +73,8 @@ func doRejectUnknownFields(
 				// The tag is critical, so report it.
 				return hasUnknownNonCriticals, ErrUnknownField.Wrapf(
 					"%s: {TagNum: %d, WireType:%q}",
-					desc.FullName(), tagNum, WireTypeToString(wireType))
+					desc.FullName(), tagNum, WireTypeToString(wireType),
+				)
 			}
 		}
 
@@ -98,7 +101,7 @@ func doRejectUnknownFields(
 		}
 		// if a message descriptor is a placeholder resolve it using the injected resolver.
 		// this can happen when a descriptor has been registered in the
-		// "google.golang.org/protobuf" resgistry but not in "github.com/cosmos/gogoproto".
+		// "google.golang.org/protobuf" registry but not in "github.com/cosmos/gogoproto".
 		// fixes: https://github.com/cosmos/cosmos-sdk/issues/22574
 		if fieldMessage.IsPlaceholder() {
 			gogoDesc, err := resolver.FindDescriptorByName(fieldMessage.FullName())

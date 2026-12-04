@@ -71,6 +71,10 @@ func ModeInfoAndSigToSignatureData(modeInfo *tx.ModeInfo, sig []byte) (signing.S
 			return nil, err
 		}
 
+		if len(multi.ModeInfos) != len(sigs) {
+			return nil, fmt.Errorf("expected %d multisig signatures, got %d", len(multi.ModeInfos), len(sigs))
+		}
+
 		sigv2s := make([]signing.SignatureData, len(sigs))
 		for i, mi := range multi.ModeInfos {
 			sigv2s[i], err = ModeInfoAndSigToSignatureData(mi, sigs[i])
@@ -96,7 +100,7 @@ func decodeMultisignatures(bz []byte) ([][]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	// NOTE: it is import to reject multi-signatures that contain unrecognized fields because this is an exploitable
+	// NOTE: it is important to reject multi-signatures that contain unrecognized fields because this is an exploitable
 	// malleability in the protobuf message. Basically an attacker could bloat a MultiSignature message with unknown
 	// fields, thus bloating the transaction and causing it to fail.
 	if len(multisig.XXX_unrecognized) > 0 {

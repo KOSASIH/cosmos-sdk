@@ -22,11 +22,11 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
-	"cosmossdk.io/log"
-	"cosmossdk.io/x/upgrade/plan"
-	upgradetypes "cosmossdk.io/x/upgrade/types"
+	"cosmossdk.io/log/v2"
 
 	"github.com/cosmos/cosmos-sdk/client/grpc/cmtservice"
+	"github.com/cosmos/cosmos-sdk/x/upgrade/plan"
+	upgradetypes "github.com/cosmos/cosmos-sdk/x/upgrade/types"
 )
 
 type Launcher struct {
@@ -183,7 +183,7 @@ pollLoop:
 }
 
 // Run launches the app in a subprocess and returns when the subprocess (app)
-// exits (either when it dies, or *after* a successful upgrade.) and upgrade finished.
+// exits (either when it dies, or *after* a successful upgrade.) and the upgrade is finished.
 // Returns true if the upgrade request was detected and the upgrade process started.
 func (l Launcher) Run(args []string, stdin io.Reader, stdout, stderr io.Writer) (bool, error) {
 	bin, err := l.cfg.CurrentBin()
@@ -270,7 +270,10 @@ func (l Launcher) WaitForUpgradeOrExit(cmd *exec.Cmd) (bool, error) {
 		currentUpgrade = upgradetypes.Plan{}
 	}
 
-	cmdDone := make(chan error)
+	// Buffered so the goroutine can always deliver cmd.Wait()'s result and
+	// return: on the upgrade path below the select picks MonitorUpdate and
+	// never receives from cmdDone, which would otherwise leak this goroutine.
+	cmdDone := make(chan error, 1)
 	go func() {
 		cmdDone <- cmd.Wait()
 	}()
@@ -285,8 +288,10 @@ func (l Launcher) WaitForUpgradeOrExit(cmd *exec.Cmd) (bool, error) {
 			l.logger.Info("sent interrupt to app, waiting for exit")
 			_ = cmd.Process.Signal(syscall.SIGTERM)
 
-			// Wait app exit
-			psChan := make(chan *os.ProcessState)
+			// Wait app exit. Buffered so the goroutine can always deliver the
+			// process state and return: on the ShutdownGrace timeout below the
+			// select stops receiving from psChan, which would otherwise leak it.
+			psChan := make(chan *os.ProcessState, 1)
 			go func() {
 				pstate, _ := cmd.Process.Wait()
 				psChan <- pstate
@@ -312,7 +317,7 @@ func (l Launcher) WaitForUpgradeOrExit(cmd *exec.Cmd) (bool, error) {
 		if err == nil {
 			return false, nil
 		}
-		// the app x/upgrade causes a panic and the app can die before the filwatcher finds the
+		// the app x/upgrade causes a panic and the app can die before the filewatcher finds the
 		// update, so we need to recheck update-info file.
 		if !l.fw.CheckUpdate(currentUpgrade) {
 			return false, err
@@ -351,7 +356,7 @@ func (l Launcher) doBackup() error {
 			return fmt.Errorf("error while taking data backup: %w", err)
 		}
 
-		// backup is done, lets check endtime to calculate total time taken for backup process
+		// backup is done, lets check endtime to calculate total time taken for the backup process
 		et := time.Now()
 		l.logger.Info("backup completed", "backup saved at", dst, "backup completion time", et, "time taken to complete backup", et.Sub(st))
 	}
@@ -468,7 +473,7 @@ func (l *Launcher) executePreUpgradeCmd() error {
 	return nil
 }
 
-// IsSkipUpgradeHeight checks if pre-upgrade script must be run.
+// IsSkipUpgradeHeight checks if the pre-upgrade script must be run.
 // If the height in the upgrade plan matches any of the heights provided in --unsafe-skip-upgrades, the script is not run.
 func IsSkipUpgradeHeight(args []string, upgradeInfo upgradetypes.Plan) bool {
 	skipUpgradeHeights := UpgradeSkipHeights(args)

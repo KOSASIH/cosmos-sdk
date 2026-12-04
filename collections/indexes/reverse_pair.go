@@ -83,9 +83,9 @@ func NewReversePair[Value, K1, K2 any](
 func (i *ReversePair[K1, K2, Value]) Iterate(ctx context.Context, ranger collections.Ranger[collections.Pair[K2, K1]]) (iter ReversePairIterator[K2, K1], err error) {
 	sIter, err := i.refKeys.Iterate(ctx, ranger)
 	if err != nil {
-		return
+		return iter, err
 	}
-	return (ReversePairIterator[K2, K1])(sIter), nil
+	return ReversePairIterator[K2, K1](sIter), nil
 }
 
 // MatchExact will return an iterator containing only the primary keys starting with the provided second part of the multipart pair key.
@@ -142,7 +142,11 @@ func (m ReversePairIterator[K2, K1]) PrimaryKey() (pair collections.Pair[K1, K2]
 
 // PrimaryKeys returns all the primary keys contained in the iterator.
 func (m ReversePairIterator[K2, K1]) PrimaryKeys() (pairs []collections.Pair[K1, K2], err error) {
-	defer m.Close()
+	defer func() {
+		if cerr := m.Close(); cerr != nil && err == nil {
+			err = cerr
+		}
+	}()
 	for ; m.Valid(); m.Next() {
 		pair, err := m.PrimaryKey()
 		if err != nil {
@@ -150,21 +154,21 @@ func (m ReversePairIterator[K2, K1]) PrimaryKeys() (pairs []collections.Pair[K1,
 		}
 		pairs = append(pairs, pair)
 	}
-	return pairs, err
+	return pairs, nil
 }
 
 func (m ReversePairIterator[K2, K1]) FullKey() (p collections.Pair[K2, K1], err error) {
-	return (collections.KeySetIterator[collections.Pair[K2, K1]])(m).Key()
+	return collections.KeySetIterator[collections.Pair[K2, K1]](m).Key()
 }
 
 func (m ReversePairIterator[K2, K1]) Next() {
-	(collections.KeySetIterator[collections.Pair[K2, K1]])(m).Next()
+	collections.KeySetIterator[collections.Pair[K2, K1]](m).Next()
 }
 
 func (m ReversePairIterator[K2, K1]) Valid() bool {
-	return (collections.KeySetIterator[collections.Pair[K2, K1]])(m).Valid()
+	return collections.KeySetIterator[collections.Pair[K2, K1]](m).Valid()
 }
 
 func (m ReversePairIterator[K2, K1]) Close() error {
-	return (collections.KeySetIterator[collections.Pair[K2, K1]])(m).Close()
+	return collections.KeySetIterator[collections.Pair[K2, K1]](m).Close()
 }

@@ -59,13 +59,13 @@ func Prompt[T any](data T, namePrefix string) (T, error) {
 	v := reflect.ValueOf(&data).Elem()
 	if v.Kind() == reflect.Interface {
 		v = reflect.ValueOf(data)
-		if v.Kind() == reflect.Ptr {
+		if v.Kind() == reflect.Pointer {
 			v = v.Elem()
 		}
 	}
 
 	for i := range v.NumField() {
-		// if the field is a struct skip or not slice of string or int then skip
+		// if the field is a struct skip or not a slice of string or int then skip
 		switch v.Field(i).Kind() {
 		case reflect.Struct:
 			// TODO(@julienrbrt) in the future we can add a recursive call to Prompt

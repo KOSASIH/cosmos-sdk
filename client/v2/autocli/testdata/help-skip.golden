@@ -1,7 +1,7 @@
-Querying commands for the testpb.Query service
+Querying commands for the testpbpulsar.Query service
 
 Usage:
   test skipecho [flags]
 
 Flags:
-  -h, --help   help for skipecho
+  -h, --help[=true|false]   help for skipecho
