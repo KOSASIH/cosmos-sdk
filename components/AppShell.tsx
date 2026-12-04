@@ -10,10 +10,12 @@ import {
   Bot,
   Coins,
   Flame,
+  Gamepad2,
   Globe2,
   Image as ImageIcon,
   LayoutDashboard,
   Menu,
+  MessageSquare,
   Repeat,
   Rocket,
   RotateCcw,
@@ -35,84 +37,112 @@ import { useDevnet } from '@/lib/devnet-store';
 const NAV_ITEMS = [
   {
     href: '/',
+    matchPaths: ['/', '/dashboard'],
     label: 'Dashboard',
-    desc: 'Ringkasan blok, TPS, burn & modul',
+    desc: 'TVL, DEX volume, top delegator & blok',
     icon: LayoutDashboard,
   },
   {
     href: '/transfer',
+    matchPaths: ['/transfer'],
     label: 'Transfer',
     desc: 'Kirim, faucet & burn token INFC',
     icon: ArrowLeftRight,
   },
   {
     href: '/staking',
+    matchPaths: ['/staking'],
     label: 'Staking',
     desc: 'Delegasi APY 15% & reward live',
     icon: Coins,
   },
   {
     href: '/governance',
+    matchPaths: ['/governance'],
     label: 'Governance',
-    desc: 'Proposal, quorum 40% & voting',
+    desc: 'Proposal v2, quorum & vote Yes/No',
     icon: Vote,
   },
   {
     href: '/bridge',
+    matchPaths: ['/bridge'],
     label: 'Bridge IBC',
-    desc: 'Lintas chain Cosmos Hub & Osmosis',
+    desc: 'ETH, SOL, BTC, BNB, Cosmos & IBC',
     icon: Globe2,
   },
   {
     href: '/dex',
+    matchPaths: ['/dex'],
     label: 'DEX Swap',
-    desc: 'Swap INFC ke QNC & INFT instan',
+    desc: 'Swap INFC, INFT, ATOM, OSMO & TVL',
     icon: Repeat,
   },
   {
     href: '/launchpad',
+    matchPaths: ['/launchpad'],
     label: 'Launchpad',
-    desc: 'Investasi 3 project baru via INFC',
+    desc: 'Invest INFC & claim token project',
     icon: Flame,
   },
   {
+    href: '/game',
+    matchPaths: ['/game'],
+    label: 'Infinity Game',
+    desc: 'Click-to-Earn mining 10 INFC/10 klik',
+    icon: Gamepad2,
+  },
+  {
+    href: '/social',
+    matchPaths: ['/social'],
+    label: 'Infinity Social',
+    desc: 'Post status, like, comment & follow',
+    icon: MessageSquare,
+  },
+  {
     href: '/nft',
-    label: 'NFT',
-    desc: 'Mint, galeri & marketplace INFC',
+    matchPaths: ['/nft'],
+    label: 'NFT Marketplace',
+    desc: 'Buy/Sell, floor price & filter rarity',
     icon: ImageIcon,
   },
   {
     href: '/deploy',
+    matchPaths: ['/deploy'],
     label: 'Deploy dApp',
-    desc: 'Deploy dApp ke Layer-1 simulasi',
+    desc: 'Deploy smart contract ke Layer-1',
     icon: Rocket,
   },
   {
-    href: '/ai-command',
+    href: '/ai-command-center',
+    matchPaths: ['/ai-command-center', '/ai-command'],
     label: 'AI Command Center',
-    desc: 'Oracle gas, TPS & skor anomali',
+    desc: 'Health 98/100, harga 24j & scan anomali',
     icon: Bot,
   },
   {
     href: '/explorer',
+    matchPaths: ['/explorer'],
     label: 'Explorer',
     desc: 'Cari block, Tx hash & SHA3-512',
     icon: Search,
   },
   {
     href: '/validators',
+    matchPaths: ['/validators'],
     label: 'Validators',
     desc: '5 validator PQC & slashing',
     icon: ShieldCheck,
   },
   {
     href: '/docs',
+    matchPaths: ['/docs'],
     label: 'Docs',
     desc: 'Genesis JSON, app.go & Python',
     icon: BookOpen,
   },
   {
     href: '/settings',
+    matchPaths: ['/settings'],
     label: 'Settings',
     desc: 'Tema, wallet, export & reset',
     icon: Settings,
@@ -143,7 +173,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [walletModalOpen, setWalletModalOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
 
-  const currentNav = NAV_ITEMS.find((item) => item.href === pathname) ?? NAV_ITEMS[0];
+  const currentNav =
+    NAV_ITEMS.find((item) => item.matchPaths.includes(pathname)) ?? NAV_ITEMS[0];
   const cosmosAddr = activeWallet.cosmosAddress ?? deriveCosmosAddress(activeWallet.address);
   const recentActivities = state.txs.slice(0, 10);
 
@@ -174,7 +205,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           onClick={() => setMobileOpen(false)}
           className="text-sm font-bold tracking-tight whitespace-nowrap shrink-0"
         >
-          INFINITY CHAIN <span className="text-sky-500 font-mono text-xs">v1.1</span>
+          INFINITY CHAIN <span className="text-sky-500 font-mono text-xs">v2.0</span>
         </Link>
         <button
           type="button"
@@ -189,13 +220,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <nav className="flex-1 px-3 py-3 space-y-1 overflow-y-auto" aria-label="Navigasi Utama">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
-          const active = pathname === item.href;
+          const active = item.matchPaths.includes(pathname);
           return (
             <Link
               key={item.href}
               href={item.href}
               onClick={() => setMobileOpen(false)}
-              className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
                 active
                   ? 'bg-sky-500/15 text-sky-400 border border-sky-500/30'
                   : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] border border-transparent'
@@ -418,13 +449,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-16 bg-[var(--bg-surface)]/95 backdrop-blur-md border-t border-[var(--border-hairline)] grid grid-cols-5 items-center"
       >
         {[
-          { href: '/', label: 'Dashboard', icon: LayoutDashboard },
-          { href: '/transfer', label: 'Transfer', icon: ArrowLeftRight },
-          { href: '/staking', label: 'Staking', icon: Coins },
-          { href: '/bridge', label: 'Bridge', icon: Globe2 },
+          { href: '/', matchPaths: ['/', '/dashboard'], label: 'Dashboard', icon: LayoutDashboard },
+          { href: '/transfer', matchPaths: ['/transfer'], label: 'Transfer', icon: ArrowLeftRight },
+          { href: '/staking', matchPaths: ['/staking'], label: 'Staking', icon: Coins },
+          { href: '/bridge', matchPaths: ['/bridge'], label: 'Bridge', icon: Globe2 },
         ].map((tab) => {
           const Icon = tab.icon;
-          const active = pathname === tab.href && !bottomMenuOpen;
+          const active = tab.matchPaths.includes(pathname) && !bottomMenuOpen;
           return (
             <Link
               key={tab.href}
@@ -476,7 +507,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div className="px-5 pt-3 pb-3 border-b border-[var(--border-hairline)] flex items-center justify-between gap-3">
               <div>
                 <div className="w-10 h-1 rounded-full bg-[var(--border-hairline)] mb-2" />
-                <h2 className="text-sm font-bold">Semua Menu INFINITY CHAIN v1.1</h2>
+                <h2 className="text-sm font-bold">Semua Menu INFINITY CHAIN v2.0 GOD MODE</h2>
                 <p className="text-[11px] text-[var(--text-muted)]">
                   Pilih halaman untuk berpindah modul Layer-1
                 </p>
@@ -494,7 +525,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div className="flex-1 overflow-y-auto p-4 grid grid-cols-2 sm:grid-cols-3 gap-3 content-start">
               {NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
-                const active = pathname === item.href;
+                const active = item.matchPaths.includes(pathname);
                 return (
                   <Link
                     key={item.href}
@@ -610,18 +641,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <p className="font-mono text-[11px] break-all text-[var(--text-muted)]">
                 Layer-1: {activeWallet.address}
               </p>
-              <div className="pt-2 border-t border-[var(--border-hairline)] grid grid-cols-3 gap-2 font-mono tabular-nums text-[11px]">
+              <div className="pt-2 border-t border-[var(--border-hairline)] grid grid-cols-4 gap-2 font-mono tabular-nums text-[11px]">
                 <div>
                   <span className="text-[var(--text-muted)] block">INFC</span>
                   <span className="font-semibold">{activeWallet.balance.toLocaleString()}</span>
                 </div>
                 <div>
-                  <span className="text-[var(--text-muted)] block">QNC</span>
-                  <span className="font-semibold">{activeWallet.qncBalance.toLocaleString()}</span>
-                </div>
-                <div>
                   <span className="text-[var(--text-muted)] block">INFT</span>
                   <span className="font-semibold">{activeWallet.inftBalance.toLocaleString()}</span>
+                </div>
+                <div>
+                  <span className="text-[var(--text-muted)] block">ATOM</span>
+                  <span className="font-semibold">{activeWallet.atomBalance.toLocaleString()}</span>
+                </div>
+                <div>
+                  <span className="text-[var(--text-muted)] block">OSMO</span>
+                  <span className="font-semibold">{activeWallet.osmoBalance.toLocaleString()}</span>
                 </div>
               </div>
             </div>

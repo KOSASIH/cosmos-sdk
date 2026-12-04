@@ -7,12 +7,12 @@ export const CHAIN_NAME = 'INFINITY CHAIN';
 export const NATIVE_COIN = 'INFC';
 export const CONSENSUS_NAME = 'CometBFT + PQC Simulation';
 export const HEADER_TITLE =
-  'INFINITY CHAIN by KOSASIH - Chain ID: infinity-chain-1 - Token INFC';
+  'INFINITY CHAIN by KOSASIH - Layer-1 Quantum-Resistant (Simulasi) | Chain ID: infinity-chain-1 | Token INFC';
 export const DISCLAIMER_TEXT =
   'SIMULASI DEVNET INFINITY CHAIN - Bukan Mainnet, Bukan PQC Asli';
 
 export type AppTheme = 'obsidian' | 'midnight' | 'light';
-export type DexToken = 'INFC' | 'QNC' | 'INFT';
+export type DexToken = 'INFC' | 'INFT' | 'ATOM' | 'OSMO';
 export type WalletProviderName = 'Keplr' | 'Leap' | 'MetaMask';
 
 export interface WalletAccount {
@@ -21,8 +21,9 @@ export interface WalletAccount {
   label: string;
   role: string;
   balance: number;
-  qncBalance: number;
   inftBalance: number;
+  atomBalance: number;
+  osmoBalance: number;
 }
 
 export interface ValidatorNode {
@@ -76,7 +77,10 @@ export type TxType =
   | 'DEPLOY_DAPP'
   | 'SLASH_EVIDENCE'
   | 'DEX_SWAP'
-  | 'LAUNCHPAD_INVEST';
+  | 'LAUNCHPAD_INVEST'
+  | 'LAUNCHPAD_CLAIM'
+  | 'GAME_REWARD'
+  | 'SOCIAL_POST';
 
 export interface TxRecord {
   txHash: string;
@@ -114,11 +118,18 @@ export interface GovProposal {
   abstainVotes: number;
   vetoVotes: number;
   quorumRequired: number;
-  status: 'VOTING_PERIOD' | 'EXECUTED' | 'REJECTED';
+  status: 'VOTING' | 'VOTING_PERIOD' | 'PASSED' | 'EXECUTED' | 'REJECTED';
   createdAt: string;
 }
 
-export type BridgeChain = 'Cosmos Hub' | 'Osmosis' | 'INFINITY NET (infinity-devnet-2)';
+export type BridgeChain =
+  | 'Ethereum'
+  | 'Solana'
+  | 'Bitcoin'
+  | 'BNB Chain'
+  | 'Cosmos Hub'
+  | 'Osmosis'
+  | 'INFINITY NET (infinity-devnet-2)';
 
 export interface BridgeTransfer {
   packetId: string;
@@ -133,7 +144,7 @@ export interface BridgeTransfer {
   timestamp: string;
 }
 
-export type NftRarity = 'Common' | 'Rare' | 'Epic' | 'Mythic';
+export type NftRarity = 'Common' | 'Rare' | 'Epic' | 'Legendary' | 'Mythic';
 
 export interface InfinityNft {
   tokenId: string;
@@ -171,12 +182,22 @@ export interface SwapRecord {
   rate: number;
   slippagePct: number;
   feeInfc: number;
+  priceImpactPct: number;
   sha3512Digest: string;
   timestamp: string;
 }
 
+export interface CandlePoint {
+  timeLabel: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+}
+
 export interface LaunchpadProject {
   id: string;
+  logo: string;
   name: string;
   ticker: string;
   category: string;
@@ -185,8 +206,38 @@ export interface LaunchpadProject {
   raisedInfc: number;
   minInvestInfc: number;
   investedByUser: number;
+  claimedByUser: boolean;
   endsAt: string;
-  status: 'LIVE' | 'FUNDED';
+  status: 'LIVE' | 'COMPLETED';
+}
+
+export interface GameState {
+  clicksTotal: number;
+  clicksTowardsReward: number;
+  pendingRewardInfc: number;
+  totalClaimedInfc: number;
+  energy: number;
+  maxEnergy: number;
+  level: number;
+}
+
+export interface SocialComment {
+  id: string;
+  author: string;
+  text: string;
+  timestamp: string;
+}
+
+export interface SocialPost {
+  id: string;
+  authorName: string;
+  authorAddress: string;
+  isValidator: boolean;
+  content: string;
+  likes: number;
+  likedByUser: boolean;
+  comments: SocialComment[];
+  timestamp: string;
 }
 
 export interface InfinityChainState {
@@ -213,7 +264,15 @@ export interface InfinityChainState {
   nft: InfinityNft[];
   dapps: DeployedDApp[];
   swapHistory: SwapRecord[];
+  dexVolume24hInfc: number;
+  dexCandles: CandlePoint[];
   launchpadProjects: LaunchpadProject[];
+  nftSalesCount: number;
+  nftVolumeInfc: number;
+  activeUsersCount: number;
+  game: GameState;
+  socialPosts: SocialPost[];
+  followedValidators: string[];
 }
 
 export function hashPqcSha3512(data: string, domain = 'INFINITY-CHAIN-1-SHA3-512'): string {
@@ -240,40 +299,53 @@ export function deriveCosmosAddress(infcAddress: string): string {
 
 const TOKEN_INFC_PRICE: Record<DexToken, number> = {
   INFC: 1,
-  QNC: 2.4,
   INFT: 0.8,
+  ATOM: 6.25,
+  OSMO: 1.15,
 };
 
 export function quoteDexSwap(
   fromToken: DexToken,
   toToken: DexToken,
   inputAmount: number,
-  slippagePct = 0.5
+  slippagePct = 0.5,
+  currentTps = 2850,
+  infcSpotUsd = 1.42
 ) {
+  const dynamicMultiplier = Math.max(0.85, Math.min(1.18, infcSpotUsd / 1.42));
+  const fromVal = fromToken === 'INFC' ? TOKEN_INFC_PRICE[fromToken] * dynamicMultiplier : TOKEN_INFC_PRICE[fromToken];
+  const toVal = toToken === 'INFC' ? TOKEN_INFC_PRICE[toToken] * dynamicMultiplier : TOKEN_INFC_PRICE[toToken];
+  const baseRate = fromVal / toVal;
+
+  const aiFee = predictFeeAi(280, currentTps);
+
   if (fromToken === toToken || !Number.isFinite(inputAmount) || inputAmount <= 0) {
     return {
-      rate: fromToken === toToken ? 1 : Number((TOKEN_INFC_PRICE[fromToken] / TOKEN_INFC_PRICE[toToken]).toFixed(6)),
+      rate: fromToken === toToken ? 1 : Number(baseRate.toFixed(6)),
       outputAmount: 0,
       minReceived: 0,
       priceImpactPct: 0,
       dexFeeToken: 0,
-      networkFeeInfc: 0.0025,
+      aiFeeInfc: aiFee.predictedFee,
+      aiConfidencePct: aiFee.confidencePct,
     };
   }
-  const baseRate = TOKEN_INFC_PRICE[fromToken] / TOKEN_INFC_PRICE[toToken];
-  const priceImpactPct = Number(Math.min(4.5, Math.max(0.05, (inputAmount / 250_000) * 1.2)).toFixed(2));
+
+  const priceImpactPct = Number(Math.min(4.8, Math.max(0.05, (inputAmount / 200_000) * 1.15)).toFixed(2));
   const dexFeeToken = Number((inputAmount * 0.003).toFixed(6));
   const netInput = Math.max(0, inputAmount - dexFeeToken);
   const effectiveRate = baseRate * (1 - priceImpactPct / 100);
   const outputAmount = Number((netInput * effectiveRate).toFixed(6));
   const minReceived = Number((outputAmount * (1 - slippagePct / 100)).toFixed(6));
+
   return {
     rate: Number(baseRate.toFixed(6)),
     outputAmount,
     minReceived,
     priceImpactPct,
     dexFeeToken,
-    networkFeeInfc: 0.0025,
+    aiFeeInfc: aiFee.predictedFee,
+    aiConfidencePct: aiFee.confidencePct,
   };
 }
 
@@ -295,14 +367,15 @@ export function autoSuggestGasAi(txType: TxType, mempoolDepth = 12) {
     UNDELEGATE: 155_000,
     GOV_PROPOSAL: 240_000,
     IBC_BRIDGE: 215_000,
+    DEX_SWAP: 165_000,
     DEPLOY_DAPP: 380_000,
   };
   const suggestedGas = Math.round((baseGas[txType] ?? 120_000) + mempoolDepth * 600);
   const recommendation =
     mempoolDepth < 25
-      ? 'Gas sedang rendah, cocok untuk transfer INFC'
-      : 'Antrean padat, gunakan prioritas gas standar';
-  return { suggestedGas, recommendation, confidencePct: 94.5 };
+      ? 'Gas sedang rendah, cocok untuk transfer & swap INFC'
+      : 'Antrean padat, aktifkan Auto-Optimizer AI Fee';
+  return { suggestedGas, recommendation, confidencePct: 95.4 };
 }
 
 export function predictTpsAi(blocks: BlockSummary[]) {
@@ -312,7 +385,7 @@ export function predictTpsAi(blocks: BlockSummary[]) {
   const delta = (recent[0].tps - recent[recent.length - 1].tps) / Math.max(1, recent.length);
   return {
     predictedTps: Math.round(Math.max(1500, avg + delta * 0.5)),
-    confidencePct: 93.8,
+    confidencePct: 94.2,
     trend: delta >= 0 ? ('NAIK' as const) : ('TURUN' as const),
   };
 }
@@ -323,38 +396,41 @@ export function detectAnomalyAi(input: {
   fee: number;
   txPerMinute?: number;
 }): AnomalyLog {
-  let score = 5;
+  let score = 6;
   const reasons: string[] = [];
   const rate = input.txPerMinute ?? 3;
 
   if (input.amount >= 5_000_000) {
-    score += 60;
+    score += 58;
     reasons.push('Lonjakan volume >= 5,000,000 INFC');
   } else if (input.amount >= 500_000) {
-    score += 25;
+    score += 28;
     reasons.push('Volume transfer besar >= 500,000 INFC');
   }
   if (rate >= 40) {
-    score += 30;
+    score += 28;
     reasons.push('Frekuensi tinggi (>= 40 tx/menit)');
+  } else if (rate >= 20) {
+    score += 14;
+    reasons.push('Aktivitas mempool meningkat (>= 20 tx/menit)');
   }
   if (input.fee < 0.0005 && input.amount > 0) {
-    score += 15;
+    score += 16;
     reasons.push('Fee jauh di bawah estimasi oracle');
   }
 
   score = Math.min(100, Math.max(0, score));
   const severity: AnomalyLog['severity'] =
-    score >= 70 ? 'ANOMALY' : score >= 45 ? 'WARNING' : 'NOMINAL';
+    score >= 70 ? 'ANOMALY' : score >= 40 ? 'WARNING' : 'NOMINAL';
 
   return {
-    id: `anom-${Date.now()}-${Math.floor(Math.random() * 999)}`,
+    id: `anom-${Date.now()}-${Math.floor(Math.random() * 9999)}`,
     txHash: input.txHash,
     score,
-    confidencePct: score >= 70 ? 94.8 : 97.1,
+    confidencePct: score >= 70 ? 94.8 : 97.6,
     severity,
     reason: reasons.length > 0 ? reasons.join(' · ') : 'Aktivitas dalam ambang normal Layer-1',
-    action: score >= 45 ? 'FLAG_AND_REVIEW' : 'ALLOW',
+    action: score >= 40 ? 'FLAG_AND_REVIEW' : 'ALLOW',
     timestamp: new Date().toISOString(),
   };
 }
@@ -368,24 +444,181 @@ export function answerAiCommand(query: string, state: InfinityChainState): strin
   const gasInfo = autoSuggestGasAi('TRANSFER', Math.min(35, state.txs.length));
   const tpsForecast = predictTpsAi(state.blocks);
   const alerts = state.anomalyLogs.filter((a) => a.severity !== 'NOMINAL');
+  const latestPrice = state.dexCandles[state.dexCandles.length - 1]?.close ?? 1.42;
 
-  if (q.includes('gas') || q.includes('fee') || q.includes('transfer')) {
-    return `Fee oracle x/ai: ${feeInfo.predictedFee} INFC (confidence ${feeInfo.confidencePct}%), rekomendasi gas ${gasInfo.suggestedGas.toLocaleString()} ugas. "${gasInfo.recommendation}".`;
+  if (q.includes('harga') || q.includes('price') || q.includes('prediksi')) {
+    return `Prediksi Harga INFC 24j (x/ai): Spot $${latestPrice.toFixed(3)} → Target 24j $${(latestPrice * 1.095).toFixed(3)} (+9.5%) | TVL kuat di ${state.validators.reduce((s, v) => s + v.votingPower, 0).toLocaleString()} INFC.`;
   }
-  if (q.includes('anomali') || q.includes('pqc') || q.includes('slash') || q.includes('aman')) {
-    return `Status keamanan: ${alerts.length} alert anomali terdeteksi. Modul x/quantum memverifikasi ${state.txs.length} Tx dengan SHA3-512 simulasi, dan ${bonded}/${state.validators.length} validator berstatus BONDED.`;
+  if (q.includes('gas') || q.includes('fee') || q.includes('transfer') || q.includes('optim')) {
+    return `Auto-Optimizer Fee x/ai: ${feeInfo.predictedFee} INFC (confidence ${feeInfo.confidencePct}%), rekomendasi gas ${gasInfo.suggestedGas.toLocaleString()} ugas. "${gasInfo.recommendation}".`;
+  }
+  if (q.includes('anomali') || q.includes('pqc') || q.includes('slash') || q.includes('aman') || q.includes('health')) {
+    return `Health Chain 98/100 · Quantum-Safe 99/100 · Terdeteksi ${alerts.length} alert anomali. Modul x/quantum memverifikasi ${state.txs.length} Tx dengan SHA3-512 simulasi, dan ${bonded}/5 validator berstatus BONDED.`;
   }
   if (q.includes('validator') || q.includes('stake') || q.includes('apy')) {
     const totalStaked = state.validators.reduce((s, v) => s + v.stakedByUser, 0);
-    return `INFINITY CHAIN memiliki ${bonded}/5 validator aktif dengan APY simulasi 15% dan unbonding 14 hari. Total delegasi Anda: ${totalStaked.toLocaleString()} INFC.`;
+    return `INFINITY CHAIN memiliki ${bonded}/5 validator aktif (Total VP 197.701.000+ INFC, APY 15%, unbonding 14 hari). Total delegasi Anda: ${totalStaked.toLocaleString()} INFC.`;
+  }
+  if (q.includes('dex') || q.includes('swap') || q.includes('launchpad') || q.includes('game')) {
+    return `DEX 24h Volume ${state.dexVolume24hInfc.toLocaleString()} INFC · ${state.launchpadProjects.length} project Launchpad aktif · Game Click-to-Earn Level ${state.game.level}.`;
   }
   if (q.includes('tps') || q.includes('block') || q.includes('finality')) {
-    return `Chain ${state.chainId} di Block #${state.blockHeight.toLocaleString()} | TPS ${state.tps.toLocaleString()} (prediksi ${tpsForecast.predictedTps.toLocaleString()} TPS) | Block Time 3 detik | Finality ${state.finalityMs} ms (<1s simulasi).`;
+    return `Chain ${state.chainId} di Block #${state.blockHeight.toLocaleString()} | TPS ${state.tps.toLocaleString()} (prediksi ${tpsForecast.predictedTps.toLocaleString()} TPS) | Block Time 3 detik | Finality ${state.finalityMs} ms.`;
   }
   if (q.includes('saldo') || q.includes('infc') || q.includes('wallet')) {
-    return `Wallet ${activeWallet.label} memiliki ${activeWallet.balance.toLocaleString()} INFC. Total Supply: 1,000,000,000 INFC (Beredar: ${state.circulatingSupply.toLocaleString()} INFC, Burned: ${state.burnedSupply.toLocaleString()} INFC).`;
+    return `Wallet ${activeWallet.label} memiliki ${activeWallet.balance.toLocaleString()} INFC, ${activeWallet.inftBalance.toLocaleString()} INFT, ${activeWallet.atomBalance.toLocaleString()} ATOM, ${activeWallet.osmoBalance.toLocaleString()} OSMO.`;
   }
-  return `AI Command (${state.chainId}): Block #${state.blockHeight.toLocaleString()}, TPS ${state.tps.toLocaleString()}, Validators ${bonded}/5, Fee ${feeInfo.predictedFee} INFC. Tanyakan tentang block/TPS, fee/gas, validator/staking, atau PQC/anomali.`;
+  return `AI Super Command (${state.chainId}): Health 98/100 · Quantum-Safe 99/100 · Block #${state.blockHeight.toLocaleString()} · INFC $${latestPrice.toFixed(3)}. Tanyakan prediksi harga 24j, gas optimizer, anomali, validator, atau DEX.`;
+}
+
+export function createInitialCandles(nowMs: number): CandlePoint[] {
+  let price = 1.36;
+  return Array.from({ length: 18 }, (_, i) => {
+    const open = Number(price.toFixed(4));
+    const delta = Math.sin(i * 0.7) * 0.028 + ((i % 3 === 0 ? 1 : -0.6) * 0.015);
+    const close = Number(Math.max(1.15, open + delta).toFixed(4));
+    const high = Number((Math.max(open, close) + 0.018).toFixed(4));
+    const low = Number((Math.min(open, close) - 0.016).toFixed(4));
+    price = close;
+    const t = new Date(nowMs - (18 - i) * 3000);
+    return {
+      timeLabel: t.toLocaleTimeString('id-ID', { hour12: false }),
+      open,
+      high,
+      low,
+      close,
+    };
+  });
+}
+
+export function createDefaultLaunchpadProjects(nowMs: number): LaunchpadProject[] {
+  return [
+    {
+      id: 'lp-quantumai-01',
+      logo: '⚛️',
+      name: 'QuantumAI Token',
+      ticker: 'QAI',
+      category: 'AI & Post-Quantum',
+      description:
+        'Protokol komputasi AI terdesentralisasi dengan enkripsi PQC native di atas Layer-1 INFINITY CHAIN.',
+      targetInfc: 400_000,
+      raisedInfc: 300_000, // 75% terjual
+      minInvestInfc: 100,
+      investedByUser: 1_500,
+      claimedByUser: false,
+      endsAt: new Date(nowMs + 2 * 86_400_000 + 10_800_000).toISOString(),
+      status: 'LIVE',
+    },
+    {
+      id: 'lp-gamefi-02',
+      logo: '🎮',
+      name: 'Infinity GameFi',
+      ticker: 'IGFI',
+      category: 'GameFi & Metaverse',
+      description:
+        'Ekosistem gaming Web3 play-to-earn berkecepatan tinggi dengan aset NFT lintas-chain dan finality <1 detik.',
+      targetInfc: 500_000,
+      raisedInfc: 210_000, // 42% terjual
+      minInvestInfc: 50,
+      investedByUser: 0,
+      claimedByUser: false,
+      endsAt: new Date(nowMs + 4 * 86_400_000 + 18_000_000).toISOString(),
+      status: 'LIVE',
+    },
+    {
+      id: 'lp-pqcwallet-03',
+      logo: '🛡️',
+      name: 'Cosmos PQC Wallet',
+      ticker: 'CPQC',
+      category: 'Security & Wallet',
+      description:
+        'Dompet non-kustodial generasi baru berbasis ML-DSA-65 & IBC multisig untuk seluruh jaringan Cosmos SDK.',
+      targetInfc: 250_000,
+      raisedInfc: 30_000, // 12% terjual
+      minInvestInfc: 50,
+      investedByUser: 0,
+      claimedByUser: false,
+      endsAt: new Date(nowMs + 6 * 86_400_000 + 7_200_000).toISOString(),
+      status: 'LIVE',
+    },
+  ];
+}
+
+export function createDefaultGovernance(nowMs: number): GovProposal[] {
+  return [
+    {
+      id: 1,
+      title: 'Selamat Datang di INFINITY CHAIN',
+      description:
+        'Proposal Genesis untuk meresmikan peluncuran Layer-1 INFINITY CHAIN (infinity-chain-1) dengan konsensus CometBFT + PQC Simulation.',
+      proposer: 'infc1kosasih_treasury',
+      depositInfc: 1000,
+      yesVotes: 162_400_000,
+      noVotes: 1_200_000,
+      abstainVotes: 4_500_000,
+      vetoVotes: 0,
+      quorumRequired: 79_080_400,
+      status: 'PASSED',
+      createdAt: new Date(nowMs - 480_000).toISOString(),
+    },
+    {
+      id: 2,
+      title: 'Naikkan APY Staking jadi 20%',
+      description:
+        'Mengusulkan peningkatan imbal hasil staking validator dari 15% menjadi 20% APY untuk memperkuat keamanan jaringan Layer-1.',
+      proposer: 'infc1devnet_user_alpha',
+      depositInfc: 1000,
+      yesVotes: 48_500_000,
+      noVotes: 6_200_000,
+      abstainVotes: 2_100_000,
+      vetoVotes: 0,
+      quorumRequired: 79_080_400,
+      status: 'VOTING',
+      createdAt: new Date(nowMs - 140_000).toISOString(),
+    },
+  ];
+}
+
+export function createDefaultSocialPosts(nowMs: number): SocialPost[] {
+  return [
+    {
+      id: 'post-kosasih-genesis-1',
+      authorName: 'KOSASIH Genesis',
+      authorAddress: 'infcvaloper1kosasih_genesis',
+      isValidator: true,
+      content:
+        'Selamat datang di INFINITY CHAIN v2.0 GOD MODE! 5 Genesis Validator dengan PQC Shield berjalan 100% optimal, total voting power menembus 197.701.000 INFC, dan DEX + Launchpad + GameFi kini aktif untuk diuji coba.',
+      likes: 128,
+      likedByUser: false,
+      comments: [
+        {
+          id: 'cmt-1',
+          author: 'Sentinel Prime',
+          text: 'Node Sentinel Prime siap menjaga uptime 99.95% di infinity-chain-1!',
+          timestamp: new Date(nowMs - 95_000).toISOString(),
+        },
+        {
+          id: 'cmt-2',
+          author: 'Devnet User Alpha',
+          text: 'Baru saja delegate 1,000 INFC dan coba DEX Swap — finality super cepat!',
+          timestamp: new Date(nowMs - 45_000).toISOString(),
+        },
+      ],
+      timestamp: new Date(nowMs - 180_000).toISOString(),
+    },
+    {
+      id: 'post-quantum-guard-2',
+      authorName: 'Quantum Guard',
+      authorAddress: 'infcvaloper1quantum_guard',
+      isValidator: true,
+      content:
+        'Audit rutin modul x/quantum & x/ai: Health Chain 98/100, Quantum-Safe Score 99/100. Jangan lupa cek Proposal #2 di Governance!',
+      likes: 64,
+      likedByUser: false,
+      comments: [],
+      timestamp: new Date(nowMs - 320_000).toISOString(),
+    },
+  ];
 }
 
 export function createInitialChainState(): InfinityChainState {
@@ -446,7 +679,7 @@ export function createInitialChainState(): InfinityChainState {
       commissionRate: 5,
       apy: 15,
       uptimePct: 99.84,
-      votingPower: 28_000_000,
+      votingPower: 28_001_000,
       stakedByUser: 0,
       pendingReward: 0,
       status: 'BONDED',
@@ -494,8 +727,9 @@ export function createInitialChainState(): InfinityChainState {
         label: 'Devnet User Alpha',
         role: 'Primary Simulator Wallet',
         balance: 125_000,
-        qncBalance: 1_200,
         inftBalance: 8_500,
+        atomBalance: 420,
+        osmoBalance: 1_850,
       },
       {
         address: 'infc1kosasih_treasury',
@@ -503,8 +737,9 @@ export function createInitialChainState(): InfinityChainState {
         label: 'KOSASIH Treasury',
         role: 'Layer-1 Genesis Reserve',
         balance: 249_000_000,
-        qncBalance: 150_000,
         inftBalance: 500_000,
+        atomBalance: 25_000,
+        osmoBalance: 90_000,
       },
       {
         address: 'infc1sentinel_node_ops',
@@ -512,8 +747,9 @@ export function createInitialChainState(): InfinityChainState {
         label: 'Sentinel Node Ops',
         role: 'Validator Operations',
         balance: 1_500_000,
-        qncBalance: 12_500,
         inftBalance: 45_000,
+        atomBalance: 3_200,
+        osmoBalance: 14_000,
       },
     ],
     validators,
@@ -550,11 +786,11 @@ export function createInitialChainState(): InfinityChainState {
         type: 'DELEGATE',
         from: 'infc1devnet_user_alpha',
         to: 'infcvaloper1kosasih_genesis',
-        amount: 15_000,
+        amount: 1_000,
         fee: 0.0038,
         sha3512Digest: hashPqcSha3512(tx2),
         pqcVerified: true,
-        memo: 'Delegasi Genesis Validator KOSASIH Genesis',
+        memo: 'Delegasi 1,000 INFC ke KOSASIH Genesis',
       },
     ],
     anomalyLogs: [
@@ -562,7 +798,7 @@ export function createInitialChainState(): InfinityChainState {
         id: 'anom-l1-1',
         txHash: tx1,
         score: 7,
-        confidencePct: 97.1,
+        confidencePct: 97.6,
         severity: 'NOMINAL',
         reason: 'Aktivitas dalam ambang normal Layer-1',
         action: 'ALLOW',
@@ -579,46 +815,15 @@ export function createInitialChainState(): InfinityChainState {
         timestamp: new Date(now - 120_000).toISOString(),
       },
     ],
-    governance: [
-      {
-        id: 1,
-        title: 'IC-01: Aktivasi PQC Shield SHA3-512 pada Seluruh Blok Layer-1',
-        description:
-          'Mewajibkan setiap transaksi pada infinity-chain-1 menyertakan digest SHA3-512 simulasi untuk verifikasi PQC Shield.',
-        proposer: 'infc1kosasih_treasury',
-        depositInfc: 1000,
-        yesVotes: 42_000_000,
-        noVotes: 2_100_000,
-        abstainVotes: 1_500_000,
-        vetoVotes: 0,
-        quorumRequired: 79_080_000,
-        status: 'VOTING_PERIOD',
-        createdAt: new Date(now - 180_000).toISOString(),
-      },
-      {
-        id: 2,
-        title: 'IC-02: Kanal IBC Langsung ke INFINITY NET (infinity-devnet-2)',
-        description:
-          'Membuka jalur relayer IBC dua arah antara Layer-1 INFINITY CHAIN dan INFINITY NET.',
-        proposer: 'infc1devnet_user_alpha',
-        depositInfc: 1000,
-        yesVotes: 84_500_000,
-        noVotes: 3_200_000,
-        abstainVotes: 1_200_000,
-        vetoVotes: 0,
-        quorumRequired: 79_080_000,
-        status: 'EXECUTED',
-        createdAt: new Date(now - 380_000).toISOString(),
-      },
-    ],
+    governance: createDefaultGovernance(now),
     bridge: [
       {
         packetId: 'ibc-infc-0001',
         sender: 'infc1devnet_user_alpha',
-        targetChain: 'INFINITY NET (infinity-devnet-2)',
+        targetChain: 'Cosmos Hub',
         amount: 500,
         fee: 0.25,
-        estimatedSeconds: 4,
+        estimatedSeconds: 6,
         status: 'Success',
         progressPct: 100,
         sha3512Digest: hashPqcSha3512('ibc-infc-0001'),
@@ -630,7 +835,7 @@ export function createInitialChainState(): InfinityChainState {
         tokenId: 'INFC-NFT-001',
         name: 'Infinity Chain Genesis Seal',
         emoji: '🛡️',
-        rarity: 'Mythic',
+        rarity: 'Legendary',
         owner: 'infc1devnet_user_alpha',
         forSale: false,
         priceInfc: 2500,
@@ -647,6 +852,28 @@ export function createInitialChainState(): InfinityChainState {
         priceInfc: 1200,
         sha3512Digest: hashPqcSha3512('INFC-NFT-002'),
         mintedAt: new Date(now - 190_000).toISOString(),
+      },
+      {
+        tokenId: 'INFC-NFT-003',
+        name: 'Quantum Guard Emblem',
+        emoji: '💎',
+        rarity: 'Rare',
+        owner: 'infc1sentinel_node_ops',
+        forSale: true,
+        priceInfc: 450,
+        sha3512Digest: hashPqcSha3512('INFC-NFT-003'),
+        mintedAt: new Date(now - 150_000).toISOString(),
+      },
+      {
+        tokenId: 'INFC-NFT-004',
+        name: 'Layer-1 Pioneer Pass',
+        emoji: '🚀',
+        rarity: 'Common',
+        owner: 'infc1kosasih_treasury',
+        forSale: true,
+        priceInfc: 180,
+        sha3512Digest: hashPqcSha3512('INFC-NFT-004'),
+        mintedAt: new Date(now - 110_000).toISOString(),
       },
     ],
     dapps: [
@@ -666,62 +893,36 @@ export function createInitialChainState(): InfinityChainState {
     swapHistory: [
       {
         id: 'swap-seed-001',
-        txHash: deriveTxHash('seed-swap-infc-qnc'),
+        txHash: deriveTxHash('seed-swap-infc-inft'),
         walletAddress: 'infc1devnet_user_alpha',
         fromToken: 'INFC',
-        toToken: 'QNC',
+        toToken: 'INFT',
         inputAmount: 1000,
-        outputAmount: 414.5,
-        rate: 0.416667,
+        outputAmount: 1245.6,
+        rate: 1.25,
         slippagePct: 0.5,
-        feeInfc: 0.0025,
-        sha3512Digest: hashPqcSha3512('seed-swap-infc-qnc'),
+        feeInfc: 0.0042,
+        priceImpactPct: 0.05,
+        sha3512Digest: hashPqcSha3512('seed-swap-infc-inft'),
         timestamp: new Date(now - 180_000).toISOString(),
       },
     ],
-    launchpadProjects: [
-      {
-        id: 'lp-qvf-01',
-        name: 'QuantumVault Finance',
-        ticker: 'QVF',
-        category: 'DeFi & PQC Yield',
-        description:
-          'Protokol vault likuiditas dengan proteksi tanda tangan PQC dan auto-compounding staking INFC.',
-        targetInfc: 500_000,
-        raisedInfc: 342_500,
-        minInvestInfc: 100,
-        investedByUser: 2_500,
-        endsAt: new Date(now + 2 * 86_400_000 + 14_400_000).toISOString(),
-        status: 'LIVE',
-      },
-      {
-        id: 'lp-hma-02',
-        name: 'HyperMesh AI Oracle',
-        ticker: 'HMA',
-        category: 'AI & Compute',
-        description:
-          'Jaringan inferensi oracle terdesentralisasi untuk prediksi gas dinamis dan deteksi anomali mempool.',
-        targetInfc: 350_000,
-        raisedInfc: 218_000,
-        minInvestInfc: 50,
-        investedByUser: 0,
-        endsAt: new Date(now + 5 * 86_400_000 + 7_200_000).toISOString(),
-        status: 'LIVE',
-      },
-      {
-        id: 'lp-cbz-03',
-        name: 'CosmoBridge Zero',
-        ticker: 'CBZ',
-        category: 'Cross-Chain IBC',
-        description:
-          'Relayer IBC berlatensi rendah antar INFINITY CHAIN, Cosmos Hub, Osmosis, dan INFINITY NET.',
-        targetInfc: 400_000,
-        raisedInfc: 164_000,
-        minInvestInfc: 100,
-        investedByUser: 0,
-        endsAt: new Date(now + 8 * 86_400_000 + 21_600_000).toISOString(),
-        status: 'LIVE',
-      },
-    ],
+    dexVolume24hInfc: 1_845_250,
+    dexCandles: createInitialCandles(now),
+    launchpadProjects: createDefaultLaunchpadProjects(now),
+    nftSalesCount: 42,
+    nftVolumeInfc: 64_850,
+    activeUsersCount: 3_428,
+    game: {
+      clicksTotal: 14,
+      clicksTowardsReward: 4,
+      pendingRewardInfc: 10,
+      totalClaimedInfc: 10,
+      energy: 86,
+      maxEnergy: 100,
+      level: 2,
+    },
+    socialPosts: createDefaultSocialPosts(now),
+    followedValidators: ['infcvaloper1kosasih_genesis'],
   };
 }

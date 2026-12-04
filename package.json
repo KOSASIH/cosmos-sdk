@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "INFINITY CHAIN by KOSASIH - Layer-1 Quantum-Resistant (Simulasi) | Chain ID: infinity-chain-1",
+  "description": "INFINITY CHAIN by KOSASIH - Layer-1 Quantum-Resistant (Simulasi) | Chain ID: infinity-chain-1 | Token INFC",
   "scripts": {
     "dev": "next dev -p 3000 -H 0.0.0.0",
     "build": "next build",

@@ -9,17 +9,61 @@ import { PerformanceCharts, StakingDistributionChart } from '@/components/Perfor
 const CHAIN_MODULES = [
   { name: 'x/bank', desc: 'Token INFC · Supply 1M · Mint, Transfer, Burn, Balance' },
   { name: 'x/staking', desc: '5 PQC Validators · APY 15% · Unbonding 14 Hari' },
-  { name: 'x/gov', desc: 'Deposit 1,000 INFC · Quorum 40% · Yes/No/Abstain/Veto' },
+  { name: 'x/gov', desc: 'Governance v2 · Proposal #1 PASSED · Proposal #2 VOTING' },
   { name: 'x/quantum', desc: 'PQC Shield · SHA3-512 Digest per Tx & Visualisasi PQC' },
-  { name: 'x/ai', desc: 'AI Oracle · Prediksi Fee & TPS, Anomali (0–100), Gas' },
-  { name: 'x/ibc', desc: 'Bridge ke Cosmos Hub, Osmosis, INFINITY NET' },
-  { name: 'x/nft', desc: 'Mint NFT Infinity, Galeri, Transfer & Marketplace' },
+  { name: 'x/ai', desc: 'AI Super Command · Health 98/100 · Quantum-Safe 99/100' },
+  { name: 'x/ibc', desc: 'Super Bridge · ETH, SOL, BTC, BNB, Cosmos & Osmosis' },
+  { name: 'x/nft', desc: 'NFT Marketplace · Buy/Sell, Filter Rarity & Floor Price' },
   { name: 'x/evidence', desc: 'Slashing Simulasi · Validator Offline → JAILED (-10% VP)' },
 ];
 
 export default function DashboardPage() {
   const { state, activeWallet, mintFaucet } = useDevnet();
   const bondedCount = state.validators.filter((v) => v.status === 'BONDED').length;
+
+  const totalValidatorVp = state.validators.reduce((s, v) => s + v.votingPower, 0);
+  const totalLaunchpadRaised = state.launchpadProjects.reduce((s, p) => s + p.raisedInfc, 0);
+  const totalUserStaked = state.validators.reduce((s, v) => s + v.stakedByUser, 0);
+  const dexPoolTvl = 4_850_000;
+  const totalTvlInfc = Math.round(totalValidatorVp + totalLaunchpadRaised + dexPoolTvl);
+
+  const topDelegators = [
+    {
+      rank: 1,
+      name: 'KOSASIH Sovereign Vault',
+      address: 'infc1kosasih_treasury',
+      validator: 'KOSASIH Genesis',
+      amount: 14_250_000,
+    },
+    {
+      rank: 2,
+      name: 'Sentinel Prime Ops',
+      address: 'infc1sentinel_node_ops',
+      validator: 'Sentinel Prime',
+      amount: 6_840_000,
+    },
+    {
+      rank: 3,
+      name: 'Quantum Whale #01',
+      address: 'infc1qwhale9x7k2m4p8a',
+      validator: 'Quantum Guard',
+      amount: 3_420_000,
+    },
+    {
+      rank: 4,
+      name: 'Cosmos Pioneer Fund',
+      address: 'infc1pioneer3r8z1n5v2q',
+      validator: 'Infinity Node',
+      amount: 1_950_000,
+    },
+    {
+      rank: 5,
+      name: `${activeWallet.label} (Anda)`,
+      address: activeWallet.address,
+      validator: state.validators.find((v) => v.stakedByUser > 0)?.moniker ?? 'KOSASIH Genesis',
+      amount: totalUserStaked,
+    },
+  ].sort((a, b) => b.amount - a.amount);
 
   return (
     <div className="space-y-8">
@@ -35,11 +79,11 @@ export default function DashboardPage() {
             )
           </p>
           <h1 className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight">
-            INFINITY CHAIN Layer-1 Dashboard
+            Dashboard God Mode Ekosistem
           </h1>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
             onClick={() => mintFaucet(10_000)}
@@ -47,6 +91,12 @@ export default function DashboardPage() {
           >
             Mint Faucet +10,000 INFC
           </button>
+          <Link
+            href="/dex"
+            className="px-4 py-2 text-xs font-medium bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] border border-[var(--border-hairline)] rounded-lg transition-colors whitespace-nowrap"
+          >
+            DEX Swap
+          </Link>
           <Link
             href="/transfer"
             className="px-4 py-2 text-xs font-medium bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] border border-[var(--border-hairline)] rounded-lg transition-colors whitespace-nowrap"
@@ -62,7 +112,50 @@ export default function DashboardPage() {
         </div>
       </section>
 
-      {/* 4 Kartu Utama */}
+      {/* 4 Widget Baru God Mode di Atas */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div className="rounded-xl border border-sky-500/30 bg-[var(--bg-surface)] p-5">
+          <p className="text-xs text-[var(--text-muted)]">Total Value Locked (TVL)</p>
+          <p className="mt-2 text-2xl font-mono tabular-nums font-bold text-sky-500">
+            {totalTvlInfc.toLocaleString()} INFC
+          </p>
+          <p className="mt-1 text-xs text-[var(--text-muted)]">
+            Staking + DEX Liquidity + Launchpad
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-emerald-500/30 bg-[var(--bg-surface)] p-5">
+          <p className="text-xs text-[var(--text-muted)]">Total DEX Volume 24h</p>
+          <p className="mt-2 text-2xl font-mono tabular-nums font-bold text-emerald-500">
+            {state.dexVolume24hInfc.toLocaleString()} INFC
+          </p>
+          <p className="mt-1 text-xs text-[var(--text-muted)]">
+            {state.swapHistory.length} swap tercatat on-chain
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
+          <p className="text-xs text-[var(--text-muted)]">Total User Aktif</p>
+          <p className="mt-2 text-2xl font-mono tabular-nums font-bold">
+            {state.activeUsersCount.toLocaleString()}
+          </p>
+          <p className="mt-1 text-xs text-emerald-500">
+            Node &amp; Delegator Terhubung Live
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
+          <p className="text-xs text-[var(--text-muted)]">Total NFT Terjual</p>
+          <p className="mt-2 text-2xl font-mono tabular-nums font-bold text-amber-500">
+            {state.nftSalesCount.toLocaleString()}
+          </p>
+          <p className="mt-1 text-xs font-mono tabular-nums text-[var(--text-muted)]">
+            Volume NFT: {state.nftVolumeInfc.toLocaleString()} INFC
+          </p>
+        </div>
+      </section>
+
+      {/* 4 Kartu Utama Layer-1 */}
       <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
           <p className="text-xs text-[var(--text-muted)]">Block Height</p>
@@ -88,13 +181,11 @@ export default function DashboardPage() {
             {bondedCount}/{state.validators.length}
           </p>
           <p
-            className={`mt-1 text-xs ${
+            className={`mt-1 text-xs font-mono tabular-nums ${
               bondedCount === state.validators.length ? 'text-emerald-500' : 'text-amber-500'
             }`}
           >
-            {bondedCount === state.validators.length
-              ? 'Semua PQC Validator BONDED'
-              : `${state.validators.length - bondedCount} Validator JAILED`}
+            VP: {totalValidatorVp.toLocaleString()} INFC
           </p>
         </div>
 
@@ -106,7 +197,7 @@ export default function DashboardPage() {
           <p className="mt-1 text-xs font-mono tabular-nums text-[var(--text-muted)]">
             Beredar: {state.circulatingSupply.toLocaleString()} ·{' '}
             <span className="text-amber-500 font-semibold">
-              Total Burn: {state.burnedSupply.toLocaleString()} INFC
+              Burn: {state.burnedSupply.toLocaleString()} INFC
             </span>
           </p>
         </div>
@@ -147,11 +238,52 @@ export default function DashboardPage() {
         </section>
       </div>
 
-      {/* Feed Aktivitas Terakhir */}
+      {/* Leaderboard Top 5 Delegator */}
       <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden">
         <div className="px-5 py-4 border-b border-[var(--border-hairline)] flex items-center justify-between gap-4">
           <div>
-            <h2 className="text-sm font-semibold">Feed Aktivitas Terakhir (INFC)</h2>
+            <h2 className="text-sm font-semibold">Leaderboard Top 5 Delegator</h2>
+            <p className="text-xs text-[var(--text-muted)]">
+              Peringkat delegasi INFC terbesar pada 5 Genesis Validator
+            </p>
+          </div>
+          <Link href="/staking" className="text-xs font-medium text-sky-500 hover:underline whitespace-nowrap">
+            Tambah Delegasi
+          </Link>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-[var(--border-hairline)] text-[var(--text-muted)]">
+                <th className="py-3 px-4 font-medium">Peringkat</th>
+                <th className="py-3 px-4 font-medium">Delegator</th>
+                <th className="py-3 px-4 font-medium">Alamat</th>
+                <th className="py-3 px-4 font-medium">Validator Utama</th>
+                <th className="py-3 px-4 font-medium text-right">Total Stake</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--border-hairline)]">
+              {topDelegators.map((del, idx) => (
+                <tr key={del.address + del.name} className="hover:bg-[var(--bg-subtle)]/40">
+                  <td className="py-3 px-4 font-mono font-bold text-sky-500">#{idx + 1}</td>
+                  <td className="py-3 px-4 font-medium">{del.name}</td>
+                  <td className="py-3 px-4 font-mono text-[var(--text-muted)]">{del.address}</td>
+                  <td className="py-3 px-4">{del.validator}</td>
+                  <td className="py-3 px-4 font-mono tabular-nums text-right font-semibold text-emerald-500">
+                    {del.amount.toLocaleString()} INFC
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* Aktivitas Terakhir Live */}
+      <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden">
+        <div className="px-5 py-4 border-b border-[var(--border-hairline)] flex items-center justify-between gap-4">
+          <div>
+            <h2 className="text-sm font-semibold">Aktivitas Terakhir Live (INFC)</h2>
             <p className="text-xs text-[var(--text-muted)]">
               Setiap transaksi memiliki Tx Hash, Block Number, Timestamp, Fee, dan Digest SHA3-512
             </p>
@@ -175,7 +307,7 @@ export default function DashboardPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-hairline)]">
-              {state.txs.slice(0, 8).map((tx) => (
+              {state.txs.slice(0, 10).map((tx) => (
                 <tr key={tx.txHash} className="hover:bg-[var(--bg-subtle)]/50">
                   <td className="py-3 px-4 font-mono whitespace-nowrap">
                     {tx.txHash.slice(0, 14)}...

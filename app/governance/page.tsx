@@ -21,9 +21,9 @@ export default function GovernancePage() {
     <div className="space-y-8">
       <div>
         <p className="text-xs text-[var(--text-muted)]">
-          Modul x/gov · Deposit Proposal 1,000 INFC · Quorum 40% · Yes / No / Abstain / Veto
+          Governance v2 (x/gov) · Deposit Proposal 1,000 INFC · Quorum 40% · Live Voting
         </p>
-        <h1 className="mt-1 text-2xl font-bold tracking-tight">Governance Layer-1 (x/gov)</h1>
+        <h1 className="mt-1 text-2xl font-bold tracking-tight">Governance v2 (x/gov)</h1>
       </div>
 
       {/* Form Buat Proposal Baru */}
@@ -48,7 +48,7 @@ export default function GovernancePage() {
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="Contoh: IC-03: Upgrade Parameter PQC ML-DSA-87"
+              placeholder="Contoh: IC-03: Aktifkan Insentif DEX Liquidity Mining"
               className="w-full rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] px-3.5 py-2.5 text-sm focus:outline-none focus:border-sky-500"
               required
             />
@@ -87,6 +87,7 @@ export default function GovernancePage() {
           const yesPct = totalVotes > 0 ? Math.round((prop.yesVotes / totalVotes) * 100) : 0;
           const noPct = totalVotes > 0 ? Math.round((prop.noVotes / totalVotes) * 100) : 0;
           const vetoPct = totalVotes > 0 ? Math.round((prop.vetoVotes / totalVotes) * 100) : 0;
+          const votingOpen = prop.status === 'VOTING' || prop.status === 'VOTING_PERIOD';
 
           return (
             <article
@@ -103,7 +104,7 @@ export default function GovernancePage() {
                 </div>
                 <span
                   className={`text-xs font-mono font-semibold ${
-                    prop.status === 'EXECUTED'
+                    prop.status === 'PASSED' || prop.status === 'EXECUTED'
                       ? 'text-emerald-500'
                       : prop.status === 'REJECTED'
                       ? 'text-red-500'
@@ -131,7 +132,7 @@ export default function GovernancePage() {
                 </div>
               </div>
 
-              {/* Yes / No / Abstain / Veto Bar */}
+              {/* Hasil Voting Live */}
               <div className="space-y-1.5">
                 <div className="flex flex-wrap justify-between gap-2 text-xs font-mono tabular-nums">
                   <span className="text-emerald-500">Yes: {prop.yesVotes.toLocaleString()} ({yesPct}%)</span>
@@ -153,7 +154,7 @@ export default function GovernancePage() {
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <button
                   type="button"
-                  disabled={prop.status !== 'VOTING_PERIOD'}
+                  disabled={!votingOpen}
                   onClick={() => voteProposal(prop.id, 'yes')}
                   className="px-4 py-2 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 disabled:opacity-40 rounded-lg transition-colors"
                 >
@@ -161,7 +162,7 @@ export default function GovernancePage() {
                 </button>
                 <button
                   type="button"
-                  disabled={prop.status !== 'VOTING_PERIOD'}
+                  disabled={!votingOpen}
                   onClick={() => voteProposal(prop.id, 'no')}
                   className="px-4 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-500 disabled:opacity-40 rounded-lg transition-colors"
                 >
@@ -169,7 +170,7 @@ export default function GovernancePage() {
                 </button>
                 <button
                   type="button"
-                  disabled={prop.status !== 'VOTING_PERIOD'}
+                  disabled={!votingOpen}
                   onClick={() => voteProposal(prop.id, 'abstain')}
                   className="px-4 py-2 text-xs font-medium bg-[var(--bg-subtle)] hover:opacity-85 border border-[var(--border-hairline)] disabled:opacity-40 rounded-lg transition-colors"
                 >
@@ -177,7 +178,7 @@ export default function GovernancePage() {
                 </button>
                 <button
                   type="button"
-                  disabled={prop.status !== 'VOTING_PERIOD'}
+                  disabled={!votingOpen}
                   onClick={() => voteProposal(prop.id, 'veto')}
                   className="px-4 py-2 text-xs font-semibold text-amber-950 bg-amber-400 hover:bg-amber-300 disabled:opacity-40 rounded-lg transition-colors"
                 >

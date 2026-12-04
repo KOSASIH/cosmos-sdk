@@ -19,12 +19,13 @@ interface ChatItem {
 export default function AiCommandCenterPage() {
   const { state, runAnomalyScan } = useDevnet();
   const [question, setQuestion] = useState('');
+  const [optimizerMode, setOptimizerMode] = useState<'ECO' | 'BALANCED' | 'TURBO'>('BALANCED');
   const [severityFilter, setSeverityFilter] = useState<'ALL' | 'NOMINAL' | 'WARNING' | 'ANOMALY'>('ALL');
   const [messages, setMessages] = useState<ChatItem[]>([
     {
       id: 'init-ai',
       role: 'ai',
-      text: 'AI Command Center (x/ai) untuk INFINITY CHAIN aktif. Tanyakan tentang gas fee INFC, prediksi TPS, 5 validator PQC, atau deteksi anomali.',
+      text: 'AI Super Command Center (x/ai) aktif. Health Chain 98/100 · Quantum-Safe 99/100. Tanyakan prediksi harga INFC 24 jam, Auto-Optimizer Fee, validator, atau deteksi anomali.',
     },
   ]);
 
@@ -34,6 +35,15 @@ export default function AiCommandCenterPage() {
     [state.txs.length]
   );
   const tpsForecast = useMemo(() => predictTpsAi(state.blocks), [state.blocks]);
+
+  const latestSpot = state.dexCandles[state.dexCandles.length - 1]?.close ?? 1.42;
+  const forecast24h = Number((latestSpot * 1.095).toFixed(3));
+  const optimizedFee = Number(
+    (
+      feeInfo.predictedFee *
+      (optimizerMode === 'ECO' ? 0.78 : optimizerMode === 'TURBO' ? 1.25 : 0.9)
+    ).toFixed(6)
+  );
 
   const filteredLogs = state.anomalyLogs.filter(
     (item) => severityFilter === 'ALL' || item.severity === severityFilter
@@ -57,22 +67,22 @@ export default function AiCommandCenterPage() {
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div>
           <p className="text-xs text-[var(--text-muted)]">
-            Modul x/ai · Prediksi Fee INFC &amp; TPS, Rekomendasi Gas, Deteksi Anomali (0–100)
+            AI Super Command Center · Health 98/100 · Quantum-Safe 99/100 · Prediksi 24j &amp; 5-Log Scanner
           </p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight">AI Command Center (x/ai)</h1>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight">AI Super Command Center</h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
-            onClick={() => runAnomalyScan(false)}
+            onClick={() => runAnomalyScan(false, 5)}
             className="px-4 py-2 text-xs font-semibold text-slate-950 bg-sky-400 hover:bg-sky-300 rounded-lg transition-colors whitespace-nowrap"
           >
-            Scan Network
+            Scan Network (5 Log)
           </button>
           <button
             type="button"
-            onClick={() => runAnomalyScan(true)}
+            onClick={() => runAnomalyScan(true, 5)}
             className="px-4 py-2 text-xs font-medium bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] border border-[var(--border-hairline)] rounded-lg transition-colors whitespace-nowrap"
           >
             Simulasi Spike Anomali
@@ -80,46 +90,80 @@ export default function AiCommandCenterPage() {
         </div>
       </div>
 
-      {/* Rekomendasi AI Cards */}
-      <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
-          <p className="text-xs text-[var(--text-muted)]">Rekomendasi AI Mempool</p>
-          <p className="mt-2 text-sm font-semibold text-emerald-500">{gasInfo.recommendation}</p>
-          <p className="mt-1 text-xs font-mono tabular-nums text-[var(--text-muted)]">
-            Suggested Gas: {gasInfo.suggestedGas.toLocaleString()} ugas · Confidence {gasInfo.confidencePct}%
+      {/* AI Scores + Prediksi Harga 24j + Auto-Optimizer Fee */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div className="rounded-xl border border-emerald-500/30 bg-[var(--bg-surface)] p-5">
+          <p className="text-xs text-[var(--text-muted)]">AI Health Chain Score</p>
+          <p className="mt-2 text-2xl font-mono tabular-nums font-bold text-emerald-500">98/100</p>
+          <p className="mt-1 text-xs text-[var(--text-muted)]">
+            {tpsForecast.predictedTps.toLocaleString()} TPS forecast · Finality {state.finalityMs} ms
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-sky-500/30 bg-[var(--bg-surface)] p-5">
+          <p className="text-xs text-[var(--text-muted)]">AI Quantum-Safe Score</p>
+          <p className="mt-2 text-2xl font-mono tabular-nums font-bold text-sky-500">99/100</p>
+          <p className="mt-1 text-xs text-[var(--text-muted)]">
+            SHA3-512 &amp; PQC Shield aktif di 5/5 validator
           </p>
         </div>
 
         <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
-          <p className="text-xs text-[var(--text-muted)]">Prediksi Fee Dinamis (x/ai)</p>
-          <p className="mt-2 text-2xl font-mono tabular-nums font-semibold">
-            {feeInfo.predictedFee} INFC
+          <p className="text-xs text-[var(--text-muted)]">Prediksi Harga INFC 24 Jam</p>
+          <p className="mt-2 text-2xl font-mono tabular-nums font-bold text-emerald-500">
+            ${forecast24h.toFixed(3)}{' '}
+            <span className="text-xs font-normal">(+9.5%)</span>
           </p>
           <p className="mt-1 text-xs font-mono tabular-nums text-[var(--text-muted)]">
-            Confidence {feeInfo.confidencePct}% · Load {(feeInfo.networkLoad * 100).toFixed(0)}%
+            Spot: ${latestSpot.toFixed(3)} · Confidence 92.4%
           </p>
         </div>
 
-        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
-          <p className="text-xs text-[var(--text-muted)]">Prediksi TPS Berikutnya</p>
-          <p className="mt-2 text-2xl font-mono tabular-nums font-semibold text-sky-500">
-            {tpsForecast.predictedTps.toLocaleString()} TPS
-          </p>
-          <p className="mt-1 text-xs font-mono tabular-nums text-[var(--text-muted)]">
-            Tren: {tpsForecast.trend} · Confidence {tpsForecast.confidencePct}%
-          </p>
+        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs text-[var(--text-muted)]">Auto-Optimizer Fee</p>
+            <span className="text-[11px] font-mono text-sky-500">{optimizerMode}</span>
+          </div>
+          <p className="text-xl font-mono tabular-nums font-bold">{optimizedFee} INFC</p>
+          <div className="flex items-center gap-1.5">
+            {(['ECO', 'BALANCED', 'TURBO'] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => setOptimizerMode(mode)}
+                className={`px-2 py-1 text-[10px] font-mono rounded border ${
+                  optimizerMode === mode
+                    ? 'bg-sky-500/15 text-sky-400 border-sky-500/40 font-semibold'
+                    : 'bg-[var(--bg-canvas)] border-[var(--border-hairline)]'
+                }`}
+              >
+                {mode}
+              </button>
+            ))}
+          </div>
         </div>
       </section>
 
-      {/* Chat AI Simulasi + Charts */}
+      {/* AI Rekomendasi Gas */}
+      <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 flex flex-wrap items-center justify-between gap-4 text-xs">
+        <div>
+          <span className="font-semibold text-emerald-500">Rekomendasi Mempool AI: </span>
+          <span>{gasInfo.recommendation}</span>
+        </div>
+        <span className="font-mono tabular-nums text-[var(--text-muted)]">
+          Suggested Gas: {gasInfo.suggestedGas.toLocaleString()} ugas · Confidence {gasInfo.confidencePct}%
+        </span>
+      </section>
+
+      {/* Chat AI */}
       <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold">Chat AI Simulasi Layer-1 (Deterministic x/ai)</h2>
+          <h2 className="text-sm font-semibold">AI Chat INFINITY CHAIN (x/ai Oracle)</h2>
           <div className="flex flex-wrap gap-2">
             {[
-              'Bagaimana gas fee INFC?',
-              'Apakah ada anomali / slashing?',
-              'Status validator & APY?',
+              'Prediksi harga INFC 24 jam?',
+              'Bagaimana auto-optimizer fee?',
+              'Status health & quantum-safe?',
             ].map((preset) => (
               <button
                 key={preset}
@@ -144,7 +188,7 @@ export default function AiCommandCenterPage() {
               }`}
             >
               <span className="font-mono font-semibold block mb-1">
-                {m.role === 'user' ? 'Anda' : 'Infinity Chain AI Oracle'}
+                {m.role === 'user' ? 'Anda' : 'Infinity AI Oracle'}
               </span>
               <span>{m.text}</span>
             </div>
@@ -156,7 +200,7 @@ export default function AiCommandCenterPage() {
             type="text"
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
-            placeholder="Ketik pertanyaan seputar chain infinity-chain-1..."
+            placeholder="Tanyakan apa saja tentang INFINITY CHAIN, harga INFC, staking, DEX..."
             className="flex-1 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] px-3.5 py-2.5 text-sm focus:outline-none focus:border-sky-500"
           />
           <button
@@ -173,7 +217,9 @@ export default function AiCommandCenterPage() {
       {/* Log Anomali */}
       <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden">
         <div className="px-5 py-4 border-b border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-sm font-semibold">Log Anomali (Skor 0–100)</h2>
+          <h2 className="text-sm font-semibold">
+            Log Deteksi Anomali Skor 0–100 ({filteredLogs.length})
+          </h2>
           <div className="flex items-center gap-1 p-1 bg-[var(--bg-canvas)] border border-[var(--border-hairline)] rounded-lg">
             {(['ALL', 'NOMINAL', 'WARNING', 'ANOMALY'] as const).map((item) => (
               <button
@@ -204,7 +250,7 @@ export default function AiCommandCenterPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-hairline)]">
-              {filteredLogs.map((log) => (
+              {filteredLogs.slice(0, 20).map((log) => (
                 <tr key={log.id} className="hover:bg-[var(--bg-subtle)]/40">
                   <td className="py-3 px-4 font-mono whitespace-nowrap">
                     {log.txHash.slice(0, 16)}...

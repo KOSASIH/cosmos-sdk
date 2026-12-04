@@ -1,19 +1,34 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import type { NftRarity } from '@/lib/infinity_engine';
 import { useDevnet } from '@/lib/devnet-store';
 
 const EMOJI_OPTIONS = ['🛡️', '⚛️', '🛰️', '💠', '🌌', '🔮', '⚡', '🧬'];
-const RARITIES: NftRarity[] = ['Common', 'Rare', 'Epic', 'Mythic'];
+const RARITIES: NftRarity[] = ['Common', 'Rare', 'Epic', 'Legendary'];
+const FILTERS = ['ALL', 'Common', 'Rare', 'Epic', 'Legendary'] as const;
 
 export default function NftPage() {
   const { state, activeWallet, mintNft, transferNft, listNftForSale, buyNft } = useDevnet();
   const [name, setName] = useState('');
   const [emoji, setEmoji] = useState('🛡️');
-  const [rarity, setRarity] = useState<NftRarity>('Epic');
+  const [rarity, setRarity] = useState<NftRarity>('Legendary');
+  const [rarityFilter, setRarityFilter] = useState<(typeof FILTERS)[number]>('ALL');
   const [sellPrices, setSellPrices] = useState<Record<string, string>>({});
   const [transferTargets, setTransferTargets] = useState<Record<string, string>>({});
+
+  const listedNfts = state.nft.filter((n) => n.forSale);
+  const floorPrice = useMemo(() => {
+    if (listedNfts.length === 0) return 0;
+    return Math.min(...listedNfts.map((n) => n.priceInfc));
+  }, [listedNfts]);
+
+  const filteredNfts = useMemo(() => {
+    if (rarityFilter === 'ALL') return state.nft;
+    return state.nft.filter(
+      (n) => n.rarity === rarityFilter || (rarityFilter === 'Legendary' && n.rarity === 'Mythic')
+    );
+  }, [state.nft, rarityFilter]);
 
   const handleMint = (e: React.FormEvent) => {
     e.preventDefault();
@@ -25,10 +40,38 @@ export default function NftPage() {
     <div className="space-y-8">
       <div>
         <p className="text-xs text-[var(--text-muted)]">
-          Modul x/nft · Mint NFT Infinity, Galeri, Transfer &amp; Marketplace INFC (Simulasi)
+          Modul x/nft · Marketplace INFC · Buy / Sell · Filter Rarity · Floor Price &amp; Total Volume
         </p>
-        <h1 className="mt-1 text-2xl font-bold tracking-tight">NFT Studio &amp; Marketplace (INFC)</h1>
+        <h1 className="mt-1 text-2xl font-bold tracking-tight">NFT Marketplace (INFC)</h1>
       </div>
+
+      {/* Marketplace KPI Cards */}
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
+          <p className="text-xs text-[var(--text-muted)]">Floor Price</p>
+          <p className="mt-1.5 text-xl font-mono tabular-nums font-bold text-sky-500">
+            {floorPrice.toLocaleString()} INFC
+          </p>
+        </div>
+        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
+          <p className="text-xs text-[var(--text-muted)]">Total Volume NFT</p>
+          <p className="mt-1.5 text-xl font-mono tabular-nums font-bold text-emerald-500">
+            {state.nftVolumeInfc.toLocaleString()} INFC
+          </p>
+        </div>
+        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
+          <p className="text-xs text-[var(--text-muted)]">Total NFT Terjual</p>
+          <p className="mt-1.5 text-xl font-mono tabular-nums font-bold">
+            {state.nftSalesCount.toLocaleString()}
+          </p>
+        </div>
+        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
+          <p className="text-xs text-[var(--text-muted)]">NFT Listed / Total</p>
+          <p className="mt-1.5 text-xl font-mono tabular-nums font-bold">
+            {listedNfts.length} / {state.nft.length}
+          </p>
+        </div>
+      </section>
 
       {/* Form Mint NFT */}
       <form
@@ -36,8 +79,10 @@ export default function NftPage() {
         className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-5"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold">Mint NFT Infinity Baru</h2>
-          <span className="text-xs font-mono text-[var(--text-muted)]">Biaya Mint: 25 INFC</span>
+          <h2 className="text-sm font-semibold">Mint NFT Baru (25 INFC)</h2>
+          <span className="text-xs font-mono text-[var(--text-muted)]">
+            Saldo: {activeWallet.balance.toLocaleString()} INFC
+          </span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -50,7 +95,7 @@ export default function NftPage() {
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Contoh: Infinity Chain Relic #03"
+              placeholder="Contoh: Quantum Sovereign #05"
               className="w-full rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] px-3.5 py-2.5 text-sm focus:outline-none focus:border-sky-500"
               required
             />
@@ -105,9 +150,30 @@ export default function NftPage() {
         </div>
       </form>
 
+      {/* Filter Rarity */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-sm font-semibold">Koleksi &amp; Marketplace ({filteredNfts.length})</h2>
+        <div className="flex flex-wrap items-center gap-1.5 p-1 bg-[var(--bg-surface)] border border-[var(--border-hairline)] rounded-lg">
+          {FILTERS.map((f) => (
+            <button
+              key={f}
+              type="button"
+              onClick={() => setRarityFilter(f)}
+              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
+                rarityFilter === f
+                  ? 'bg-sky-500/15 text-sky-400 font-semibold'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              {f}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* Gallery Grid NFT */}
       <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-        {state.nft.map((item) => {
+        {filteredNfts.map((item) => {
           const isOwner = item.owner === activeWallet.address;
           const sellVal = sellPrices[item.tokenId] ?? String(item.priceInfc || 500);
           const targetVal =
@@ -159,9 +225,9 @@ export default function NftPage() {
                       <button
                         type="button"
                         onClick={() => listNftForSale(item.tokenId, Number(sellVal) || 0)}
-                        className="flex-1 px-3 py-1.5 text-xs font-medium bg-[var(--bg-subtle)] hover:opacity-85 border border-[var(--border-hairline)] rounded-md transition-colors whitespace-nowrap"
+                        className="flex-1 px-3 py-1.5 text-xs font-semibold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-md transition-colors whitespace-nowrap"
                       >
-                        {item.forSale ? 'Update Harga Jual' : 'Jual di Marketplace'}
+                        {item.forSale ? 'Update Harga Sell' : 'Sell di Marketplace'}
                       </button>
                     </div>
 
@@ -201,7 +267,7 @@ export default function NftPage() {
                       onClick={() => buyNft(item.tokenId)}
                       className="px-4 py-2 text-xs font-semibold text-slate-950 bg-sky-400 hover:bg-sky-300 rounded-lg transition-colors whitespace-nowrap"
                     >
-                      Beli dengan INFC
+                      Buy NFT ({item.priceInfc.toLocaleString()} INFC)
                     </button>
                   </div>
                 ) : (

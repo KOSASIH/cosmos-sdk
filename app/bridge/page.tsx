@@ -4,19 +4,24 @@ import React, { useState } from 'react';
 import type { BridgeChain } from '@/lib/infinity_engine';
 import { useDevnet } from '@/lib/devnet-store';
 
-const CHAINS: Array<{ name: BridgeChain; channel: string; eta: string }> = [
-  { name: 'Cosmos Hub', channel: 'channel-0 · cosmoshub-4 (sim)', eta: '~6 detik (simulasi)' },
-  { name: 'Osmosis', channel: 'channel-1 · osmosis-1 (sim)', eta: '~8 detik (simulasi)' },
+const CHAINS: Array<{ name: BridgeChain; channel: string; eta: string; fee: number }> = [
+  { name: 'Ethereum', channel: 'bridge-evm-1 · ERC-20 Wrap', eta: '~12 detik (simulasi)', fee: 1.5 },
+  { name: 'Solana', channel: 'bridge-svm-2 · Wormhole Sim', eta: '~5 detik (simulasi)', fee: 0.45 },
+  { name: 'Bitcoin', channel: 'bridge-btc-3 · Taproot Relay', eta: '~18 detik (simulasi)', fee: 2.2 },
+  { name: 'BNB Chain', channel: 'bridge-bsc-4 · BEP-20 Wrap', eta: '~6 detik (simulasi)', fee: 0.35 },
+  { name: 'Cosmos Hub', channel: 'channel-0 · cosmoshub-4 (IBC)', eta: '~6 detik (simulasi)', fee: 0.25 },
+  { name: 'Osmosis', channel: 'channel-1 · osmosis-1 (IBC)', eta: '~8 detik (simulasi)', fee: 0.25 },
   {
     name: 'INFINITY NET (infinity-devnet-2)',
-    channel: 'channel-2 · infinity-devnet-2',
+    channel: 'channel-2 · infinity-devnet-2 (IBC)',
     eta: '~4 detik (simulasi)',
+    fee: 0.15,
   },
 ];
 
 export default function BridgePage() {
   const { state, activeWallet, bridgeInfc } = useDevnet();
-  const [targetChain, setTargetChain] = useState<BridgeChain>('Cosmos Hub');
+  const [targetChain, setTargetChain] = useState<BridgeChain>('Ethereum');
   const [amountInput, setAmountInput] = useState('250');
 
   const selectedInfo = CHAINS.find((c) => c.name === targetChain) ?? CHAINS[0];
@@ -30,9 +35,9 @@ export default function BridgePage() {
     <div className="space-y-8">
       <div>
         <p className="text-xs text-[var(--text-muted)]">
-          Modul x/ibc · Bridge INFC ke Cosmos Hub, Osmosis &amp; INFINITY NET · Pending → Relaying → Success
+          Modul x/ibc &amp; Super Bridge · Ethereum, Solana, Bitcoin, BNB Chain, Cosmos Hub, Osmosis, INFINITY NET
         </p>
-        <h1 className="mt-1 text-2xl font-bold tracking-tight">Bridge IBC Layer-1 (INFC)</h1>
+        <h1 className="mt-1 text-2xl font-bold tracking-tight">Cross-Chain Super Bridge (INFC)</h1>
       </div>
 
       <form
@@ -42,7 +47,7 @@ export default function BridgePage() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
             <label htmlFor="bridge-chain" className="block text-xs font-medium mb-1.5">
-              Chain Tujuan
+              Pilih Chain Tujuan
             </label>
             <select
               id="bridge-chain"
@@ -79,11 +84,13 @@ export default function BridgePage() {
           </div>
 
           <div className="rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] p-3.5 flex flex-col justify-center">
-            <span className="text-xs text-[var(--text-muted)]">Estimasi Waktu &amp; Fee Relayer</span>
+            <span className="text-xs text-[var(--text-muted)]">Estimasi Waktu &amp; Fee Bridge</span>
             <span className="mt-1 text-sm font-mono font-semibold text-sky-500">
               {selectedInfo.eta}
             </span>
-            <span className="text-xs font-mono text-[var(--text-muted)]">Biaya Relayer: 0.25 INFC</span>
+            <span className="text-xs font-mono text-[var(--text-muted)]">
+              Fee Relayer: {selectedInfo.fee} INFC
+            </span>
           </div>
         </div>
 
@@ -92,15 +99,15 @@ export default function BridgePage() {
             type="submit"
             className="px-5 py-2.5 text-xs font-semibold text-slate-950 bg-sky-400 hover:bg-sky-300 rounded-lg transition-colors whitespace-nowrap"
           >
-            Bridge INFC Sekarang
+            Bridge INFC ke {targetChain}
           </button>
         </div>
       </form>
 
-      {/* Live IBC Transfer Progress */}
+      {/* Live Bridge Transfer Progress */}
       <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden">
         <div className="px-5 py-4 border-b border-[var(--border-hairline)]">
-          <h2 className="text-sm font-semibold">Status Transfer IBC ({state.bridge.length})</h2>
+          <h2 className="text-sm font-semibold">Status Transfer Cross-Chain ({state.bridge.length})</h2>
         </div>
         <div className="divide-y divide-[var(--border-hairline)]">
           {state.bridge.map((pkt) => (
