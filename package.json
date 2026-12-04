@@ -3,19 +3,25 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Cosmos SDK gRPC-Gateway REST API and Swagger UI running on Node.js/Express",
+  "description": "INFINITY NET v1.0 by KOSASIH - Powered by Cosmos SDK + QuantumNet-Core",
   "scripts": {
-    "dev": "tsx server.ts",
-    "build": "tsc",
+    "dev": "next dev -p 3000 -H 0.0.0.0",
+    "build": "next build",
     "lint": "tsc --noEmit",
-    "start": "node server.ts"
+    "start": "next start -p 3000 -H 0.0.0.0"
   },
   "dependencies": {
-    "@types/express": "^5.0.6",
+    "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^26.6.11",
-    "express": "^5.3.0",
-    "tsx": "^4.23.15",
-    "typescript": "^7.0.2"
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "js-sha3": "^0.16.0",
+    "lucide-react": "^1.87.0",
+    "next": "^16.5.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.8.3"
   },
   "devDependencies": {}
 }
