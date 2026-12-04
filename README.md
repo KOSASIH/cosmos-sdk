@@ -1,64 +1,41 @@
-# INFINITY NET v2.0 ULTIMATE by KOSASIH
+# INFINITY CHAIN by KOSASIH — Layer-1 Quantum-Resistant (Simulasi)
 
-**Powered by Cosmos SDK + QuantumNet-Core + AI + PQC Simulation**
+**Chain ID:** `infinity-chain-1` · **Native Coin:** `INFC` · **Total Supply:** `1,000,000,000 INFC` · **Konsensus:** `CometBFT + PQC Simulation`
 
-> **DISCLAIMER:** `SIMULASI DEVNET - Bukan Mainnet, Bukan PQC Asli, Bukan Nasihat Keuangan`
+> **DISCLAIMER:** `SIMULASI DEVNET INFINITY CHAIN - Bukan Mainnet, Bukan PQC Asli`
 
-Platform super-app blockchain simulasi yang berjalan sepenuhnya di browser (`localStorage`), tanpa backend, tanpa private key asli, tanpa script `curl | bash`, dan tanpa executable `.exe` / `.ps1`.
-
----
-
-## Arsitektur & 7 Modul Cosmos SDK (`x/...`)
-
-1. **`x/infinity`** — Manajemen token `INFT` (total supply cap 1.000.000.000 INFT), fungsi Mint Faucet, Transfer, Burn, Balance, dan Fee dinamis.
-2. **`x/ai`** — AI Oracle sederhana untuk `predict_fee`, `detect_anomaly` (skor 0–100 + confidence %), `predict_tps`, `auto_suggest_gas`, serta AI Command Center interaktif.
-3. **`x/quantum`** — Simulasi keamanan berbasis `SHA3-512` (`hash_pqc` & `verify_pqc`) pada setiap transaksi, checksum dApp, dan visualisasi PQC Shield (**bukan PQC asli**).
-4. **`x/staking`** — Delegasi ke 5 validator (`KOSASIH Genesis`, `Sentinel Prime`, `Quantum Guard`, `Infinity Node`, `Cosmos Pioneer`), simulasi APY 12.5%, antrean unbonding 7 hari simulasi, dan klaim reward real-time.
-5. **`x/governance`** — Pembuatan proposal baru, voting `Yes` / `No` / `Abstain`, progress bar quorum, dan eksekusi otomatis saat lolos.
-6. **`x/ibc`** — Simulasi bridge lintas-chain ke **QuantumNet**, **Cosmos Hub**, dan **Osmosis** (`Pending -> Relaying -> Success`).
-7. **`x/nft`** — Mint NFT Infinity (nama, emoji, rarity), galeri koleksi, transfer NFT, dan marketplace jual/beli menggunakan saldo INFT.
+Platform simulasi Blockchain Layer-1 lengkap berbasis Cosmos SDK + TypeScript + Next.js + Tailwind CSS. Seluruh state tersimpan di `localStorage` browser tanpa backend, tanpa private key asli, tanpa script `curl | bash`, dan tanpa executable `.exe` / `.ps1`.
 
 ---
 
-## Struktur Proyek
+## Genesis & 5 Validator (PQC Simulation)
 
-- `/app` — Halaman Next.js App Router:
-  - `/` (Dashboard)
-  - `/transfer` (Transfer, Mint Faucet & Burn INFT)
-  - `/staking` (Staking & Unbonding 7 Hari Simulasi)
-  - `/governance` (Governance Proposals & Voting)
-  - `/bridge` (Bridge IBC Lintas-Chain)
-  - `/nft` (Mint, Galeri & Marketplace NFT)
-  - `/deploy` (Deploy dApp Simulasi)
-  - `/ai-command` (AI Command Center, Chat & Anomaly Monitor)
-  - `/explorer` (Block & Transaction Explorer)
-  - `/docs` (Dokumentasi & Kode Lengkap Python)
-  - `/settings` (Rename Wallet, Tema, Export/Import JSON, Reset Devnet)
-- `/components` — `AppShell.tsx`, `PerformanceCharts.tsx`, `CodeViewer.tsx`
-- `/lib/infinity_engine.ts` — Core simulation engine TypeScript untuk 7 modul Cosmos + `InfinityNetProject`
-- `/lib/devnet-store.tsx` — Context state `localStorage`, auto-block ticker 3 detik, reward ticker, dan Toast notifikasi
-- `/lib/cosmos_integration.py` & `/cosmos_infinity_net_integration.py` — Implementasi Python lengkap dengan 8 method `CosmosSDKIntegration`
+1. **KOSASIH Genesis** — `52,000,000 INFC` — PQC: `ML-DSA-65 (Simulasi)` — Komisi `5%`
+2. **Sentinel Prime** — `44,500,000 INFC` — PQC: `ML-DSA-65 (Simulasi)` — Komisi `5%`
+3. **Quantum Guard** — `39,000,000 INFC` — PQC: `SLH-DSA (Simulasi)` — Komisi `5%`
+4. **Infinity Node** — `34,200,000 INFC` — PQC: `ML-KEM-1024 (Simulasi)` — Komisi `5%`
+5. **Cosmos Pioneer** — `28,000,000 INFC` — PQC: `ML-DSA-44 (Simulasi)` — Komisi `5%`
 
----
+## 8 Modul Chain (`x/...`)
 
-## Menjalankan Secara Lokal
+- `x/bank` — Transfer, Mint Faucet (+10,000 INFC), Burn INFC, Balance & Supply
+- `x/staking` — Delegate, Undelegate (14 hari simulasi), Reward APY 15% live per detik
+- `x/gov` — Proposal (deposit 1,000 INFC), Voting Yes/No/Abstain/Veto, Quorum 40%
+- `x/quantum` — PQC Shield, SHA3-512 digest per transaksi, status Quantum-Safe
+- `x/ai` — AI Oracle (prediksi fee, prediksi TPS, deteksi anomali skor 0–100, rekomendasi gas)
+- `x/ibc` — Bridge INFC ke Cosmos Hub, Osmosis, dan INFINITY NET (`infinity-devnet-2`)
+- `x/nft` — Mint NFT Infinity, Galeri, Transfer, Marketplace INFC
+- `x/evidence` — Simulasi Slashing validator offline (`JAILED`, voting power berkurang)
 
-### Frontend Next.js
+## 12 Halaman Frontend
+
+`/` Dashboard · `/explorer` Explorer · `/transfer` Transfer · `/staking` Staking · `/validators` Validators · `/governance` Governance · `/bridge` Bridge IBC · `/nft` NFT · `/deploy` Deploy dApp · `/ai-command` AI Command Center · `/docs` Docs (`genesis.json`, `app.go`) · `/settings` Settings
+
+## Menjalankan & Deploy ke Vercel
+
 ```bash
 npm install
 npm run dev
 ```
-Buka `http://localhost:3000`.
 
-### Simulasi Python (`cosmos_infinity_net_integration.py`)
-```bash
-python3 cosmos_infinity_net_integration.py
-```
-
----
-
-## Deploy ke Vercel
-
-1. Push repositori ke GitHub.
-2. Hubungkan proyek di Vercel Dashboard (`Framework Preset: Next.js`).
-3. Build command: `npm run build` — tidak membutuhkan environment variable atau backend eksternal.
+Untuk build produksi / Vercel: `npm run build`.

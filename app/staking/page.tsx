@@ -7,8 +7,8 @@ export default function StakingPage() {
   const {
     state,
     activeWallet,
-    stakeInft,
-    unstakeInft,
+    delegateInfc,
+    undelegateInfc,
     completeUnbonding,
     claimAllRewards,
   } = useDevnet();
@@ -22,11 +22,11 @@ export default function StakingPage() {
 
   const handleStake = (e: React.FormEvent) => {
     e.preventDefault();
-    stakeInft(selectedValidator, Number(amountInput) || 0);
+    delegateInfc(selectedValidator, Number(amountInput) || 0);
   };
 
   const handleUnstake = () => {
-    unstakeInft(selectedValidator, Number(amountInput) || 0);
+    undelegateInfc(selectedValidator, Number(amountInput) || 0);
   };
 
   return (
@@ -34,11 +34,11 @@ export default function StakingPage() {
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div>
           <p className="text-xs text-[var(--text-muted)]">
-            Modul x/staking · 5 Validator Aktif · APY Simulasi 12.5% · Unbonding 7 Hari Simulasi
+            Modul x/staking · 5 Genesis Validator PQC · APY 15% · Unbonding 14 Hari Simulasi
           </p>
-          <h2 className="mt-1 text-2xl font-bold tracking-tight">
-            Staking &amp; Reward Live INFT
-          </h2>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight">
+            Staking &amp; Reward Live INFC
+          </h1>
         </div>
 
         <button
@@ -46,7 +46,7 @@ export default function StakingPage() {
           onClick={claimAllRewards}
           className="px-4 py-2 text-xs font-semibold text-slate-950 bg-sky-400 hover:bg-sky-300 rounded-lg transition-colors whitespace-nowrap self-start"
         >
-          Claim Reward ({totalRewards.toFixed(4)} INFT)
+          Claim Reward ({totalRewards.toFixed(4)} INFC)
         </button>
       </div>
 
@@ -55,31 +55,31 @@ export default function StakingPage() {
         <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
           <p className="text-xs text-[var(--text-muted)]">Saldo Tersedia ({activeWallet.label})</p>
           <p className="mt-2 text-2xl font-mono tabular-nums font-semibold">
-            {activeWallet.balance.toLocaleString()} INFT
+            {activeWallet.balance.toLocaleString()} INFC
           </p>
         </div>
         <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
           <p className="text-xs text-[var(--text-muted)]">Total My Staking</p>
           <p className="mt-2 text-2xl font-mono tabular-nums font-semibold text-sky-500">
-            {totalStaked.toLocaleString()} INFT
+            {totalStaked.toLocaleString()} INFC
           </p>
         </div>
         <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
-          <p className="text-xs text-[var(--text-muted)]">Live Reward (Naik Tiap Detik)</p>
+          <p className="text-xs text-[var(--text-muted)]">Live Reward (15% APY · Naik Tiap Detik)</p>
           <p className="mt-2 text-2xl font-mono tabular-nums font-semibold text-emerald-500">
-            {totalRewards.toFixed(4)} INFT
+            {totalRewards.toFixed(4)} INFC
           </p>
         </div>
       </section>
 
-      {/* Form Stake / Unstake */}
+      {/* Form Delegate / Undelegate */}
       <form
         onSubmit={handleStake}
         className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 grid grid-cols-1 md:grid-cols-12 gap-4 items-end"
       >
         <div className="md:col-span-5">
           <label htmlFor="val-select" className="block text-xs font-medium mb-1.5">
-            Pilih Validator (5 Validator)
+            Pilih Genesis Validator
           </label>
           <select
             id="val-select"
@@ -89,7 +89,7 @@ export default function StakingPage() {
           >
             {state.validators.map((v) => (
               <option key={v.operatorAddress} value={v.operatorAddress}>
-                {v.moniker} (APY {v.apy}% · Komisi {v.commissionRate}%)
+                {v.moniker} ({v.pqcAlgorithm} · Komisi {v.commissionRate}%)
               </option>
             ))}
           </select>
@@ -97,7 +97,7 @@ export default function StakingPage() {
 
         <div className="md:col-span-3">
           <label htmlFor="stake-qty" className="block text-xs font-medium mb-1.5">
-            Jumlah INFT
+            Jumlah INFC
           </label>
           <input
             id="stake-qty"
@@ -116,14 +116,14 @@ export default function StakingPage() {
             type="submit"
             className="flex-1 px-4 py-2.5 text-xs font-semibold text-slate-950 bg-sky-400 hover:bg-sky-300 rounded-lg transition-colors whitespace-nowrap"
           >
-            Stake
+            Delegate INFC
           </button>
           <button
             type="button"
             onClick={handleUnstake}
             className="flex-1 px-4 py-2.5 text-xs font-medium bg-[var(--bg-subtle)] hover:opacity-85 border border-[var(--border-hairline)] rounded-lg transition-colors whitespace-nowrap"
           >
-            Unstake (7 Hari)
+            Undelegate (14 Hari)
           </button>
         </div>
       </form>
@@ -131,13 +131,14 @@ export default function StakingPage() {
       {/* Tabel My Staking & Validator */}
       <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden">
         <div className="px-5 py-4 border-b border-[var(--border-hairline)]">
-          <h3 className="text-sm font-semibold">My Staking &amp; Daftar 5 Validator</h3>
+          <h2 className="text-sm font-semibold">My Staking &amp; 5 PQC Genesis Validator</h2>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="border-b border-[var(--border-hairline)] text-[var(--text-muted)]">
                 <th className="py-3 px-4 font-medium">Validator</th>
+                <th className="py-3 px-4 font-medium">PQC Shield</th>
                 <th className="py-3 px-4 font-medium">Status</th>
                 <th className="py-3 px-4 font-medium text-right">APY</th>
                 <th className="py-3 px-4 font-medium text-right">Voting Power</th>
@@ -154,16 +155,25 @@ export default function StakingPage() {
                       {v.operatorAddress}
                     </p>
                   </td>
-                  <td className="py-3 px-4 font-mono text-emerald-500">{v.status}</td>
+                  <td className="py-3 px-4 font-mono text-sky-500 whitespace-nowrap">
+                    {v.pqcAlgorithm}
+                  </td>
+                  <td
+                    className={`py-3 px-4 font-mono font-semibold ${
+                      v.status === 'BONDED' ? 'text-emerald-500' : 'text-red-500'
+                    }`}
+                  >
+                    {v.status}
+                  </td>
                   <td className="py-3 px-4 font-mono tabular-nums text-right">{v.apy}%</td>
                   <td className="py-3 px-4 font-mono tabular-nums text-right">
                     {v.votingPower.toLocaleString()}
                   </td>
                   <td className="py-3 px-4 font-mono tabular-nums text-right text-sky-500 font-semibold">
-                    {v.stakedByUser.toLocaleString()} INFT
+                    {v.stakedByUser.toLocaleString()} INFC
                   </td>
                   <td className="py-3 px-4 font-mono tabular-nums text-right text-emerald-500 font-semibold">
-                    {v.pendingReward.toFixed(4)} INFT
+                    {v.pendingReward.toFixed(4)} INFC
                   </td>
                 </tr>
               ))}
@@ -172,14 +182,14 @@ export default function StakingPage() {
         </div>
       </section>
 
-      {/* Antrean Unbonding 7 Hari Simulasi */}
+      {/* Antrean Unbonding 14 Hari Simulasi */}
       <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden">
         <div className="px-5 py-4 border-b border-[var(--border-hairline)]">
-          <h3 className="text-sm font-semibold">Antrean Unbonding 7 Hari (Simulasi)</h3>
+          <h2 className="text-sm font-semibold">Antrean Unbonding 14 Hari (Simulasi)</h2>
         </div>
         {state.unbondingQueue.length === 0 ? (
           <p className="p-5 text-xs text-[var(--text-muted)]">
-            Belum ada token dalam masa unbonding.
+            Belum ada token INFC dalam masa unbonding.
           </p>
         ) : (
           <div className="divide-y divide-[var(--border-hairline)]">
@@ -190,7 +200,7 @@ export default function StakingPage() {
               >
                 <div>
                   <p className="font-medium">
-                    {item.amount.toLocaleString()} INFT dari {item.validatorMoniker}
+                    {item.amount.toLocaleString()} INFC dari {item.validatorMoniker}
                   </p>
                   <p className="text-[var(--text-muted)]">{item.remainingLabel}</p>
                 </div>
@@ -199,7 +209,7 @@ export default function StakingPage() {
                   onClick={() => completeUnbonding(item.id)}
                   className="px-3.5 py-1.5 text-xs font-medium bg-[var(--bg-subtle)] hover:opacity-85 border border-[var(--border-hairline)] rounded-md transition-colors whitespace-nowrap"
                 >
-                  Simulasi Selesai 7 Hari
+                  Simulasi Selesai 14 Hari
                 </button>
               </div>
             ))}

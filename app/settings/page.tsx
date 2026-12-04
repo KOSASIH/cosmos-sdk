@@ -12,7 +12,7 @@ export default function SettingsPage() {
     setTheme,
     exportStateJson,
     importStateJson,
-    resetDevnet,
+    resetChain,
   } = useDevnet();
   const [walletName, setWalletName] = useState(activeWallet.label);
   const [importText, setImportText] = useState('');
@@ -28,7 +28,7 @@ export default function SettingsPage() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `infinity-net-v2-state-block-${state.blockHeight}.json`;
+    link.download = `infinity-chain-1-state-block-${state.blockHeight}.json`;
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -50,9 +50,9 @@ export default function SettingsPage() {
     <div className="space-y-8">
       <div>
         <p className="text-xs text-[var(--text-muted)]">
-          Pengaturan Lokal Browser · Penyimpanan localStorage · Tanpa Backend
+          Pengaturan Lokal Browser · Penyimpanan localStorage ({state.chainId}) · Tanpa Backend
         </p>
-        <h2 className="mt-1 text-2xl font-bold tracking-tight">Settings &amp; Manajemen Data</h2>
+        <h1 className="mt-1 text-2xl font-bold tracking-tight">Settings &amp; Manajemen Data</h1>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -61,7 +61,7 @@ export default function SettingsPage() {
           onSubmit={handleRename}
           className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4"
         >
-          <h3 className="text-sm font-semibold">Ganti Nama Wallet Aktif</h3>
+          <h2 className="text-sm font-semibold">Ganti Nama Wallet Aktif</h2>
           <p className="text-xs font-mono text-[var(--text-muted)]">{activeWallet.address}</p>
           <div>
             <label htmlFor="wallet-label-input" className="block text-xs font-medium mb-1.5">
@@ -86,9 +86,9 @@ export default function SettingsPage() {
 
         {/* Ganti Tema */}
         <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4">
-          <h3 className="text-sm font-semibold">Ganti Tema Antarmuka</h3>
+          <h2 className="text-sm font-semibold">Ganti Tema Antarmuka</h2>
           <p className="text-xs text-[var(--text-muted)]">
-            Pilih tema tampilan yang nyaman untuk sesi devnet Anda.
+            Pilih tema tampilan yang nyaman untuk sesi Layer-1 Anda.
           </p>
           <div className="grid grid-cols-3 gap-3">
             {(
@@ -119,9 +119,9 @@ export default function SettingsPage() {
       <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h3 className="text-sm font-semibold">Export &amp; Import Data State (JSON)</h3>
+            <h2 className="text-sm font-semibold">Export &amp; Import Data State (JSON)</h2>
             <p className="text-xs text-[var(--text-muted)]">
-              Cadangkan atau pulihkan seluruh state wallet, staking, NFT, dApp, dan blok devnet.
+              Cadangkan atau pulihkan seluruh state wallet INFC, staking, validator, NFT, dApp, dan blok.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -134,10 +134,10 @@ export default function SettingsPage() {
             </button>
             <button
               type="button"
-              onClick={resetDevnet}
+              onClick={resetChain}
               className="px-4 py-2 text-xs font-semibold text-red-100 bg-red-600 hover:bg-red-500 rounded-lg transition-colors whitespace-nowrap"
             >
-              Reset Devnet
+              Reset Chain
             </button>
           </div>
         </div>
@@ -164,7 +164,7 @@ export default function SettingsPage() {
             rows={4}
             value={importText}
             onChange={(e) => setImportText(e.target.value)}
-            placeholder='{"chainId": "infinity-devnet-2", ...}'
+            placeholder='{"chainId": "infinity-chain-1", ...}'
             className="w-full rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] p-3 text-xs font-mono focus:outline-none focus:border-sky-500"
           />
           <button

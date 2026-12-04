@@ -3,14 +3,23 @@
 import React, { useState } from 'react';
 import { useDevnet } from '@/lib/devnet-store';
 
-const MODULES = ['x/infinity', 'x/ai', 'x/quantum', 'x/staking', 'x/governance', 'x/ibc', 'x/nft'];
+const MODULES = [
+  'x/bank',
+  'x/staking',
+  'x/gov',
+  'x/quantum',
+  'x/ai',
+  'x/ibc',
+  'x/nft',
+  'x/evidence',
+];
 
 export default function DeployPage() {
   const { state, activeWallet, deployDApp, toggleDAppStatus } = useDevnet();
   const [name, setName] = useState('');
   const [category, setCategory] = useState('DeFi / AMM');
   const [description, setDescription] = useState('');
-  const [selectedModules, setSelectedModules] = useState<string[]>(['x/infinity', 'x/quantum']);
+  const [selectedModules, setSelectedModules] = useState<string[]>(['x/bank', 'x/quantum']);
 
   const toggleModule = (mod: string) => {
     setSelectedModules((prev) =>
@@ -36,9 +45,9 @@ export default function DeployPage() {
     <div className="space-y-8">
       <div>
         <p className="text-xs text-[var(--text-muted)]">
-          Deploy dApp Simulasi ke {state.chainId} · Checksum SHA3-512
+          Deploy Smart Contract / dApp Simulasi di atas Layer-1 {state.chainId} · Checksum SHA3-512
         </p>
-        <h2 className="mt-1 text-2xl font-bold tracking-tight">Deploy dApp ke Infinity Net</h2>
+        <h1 className="mt-1 text-2xl font-bold tracking-tight">Deploy dApp ke INFINITY CHAIN</h1>
       </div>
 
       <form
@@ -55,7 +64,7 @@ export default function DeployPage() {
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Contoh: Kosasih Vault Ultimate"
+              placeholder="Contoh: INFC PQC Liquidity Vault"
               className="w-full rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] px-3.5 py-2.5 text-sm focus:outline-none focus:border-sky-500"
               required
             />
@@ -81,7 +90,7 @@ export default function DeployPage() {
         </div>
 
         <div>
-          <span className="block text-xs font-medium mb-2">Modul Cosmos SDK Terhubung</span>
+          <span className="block text-xs font-medium mb-2">8 Modul Layer-1 Terhubung</span>
           <div className="flex flex-wrap gap-2">
             {MODULES.map((mod) => {
               const active = selectedModules.includes(mod);
@@ -112,7 +121,7 @@ export default function DeployPage() {
             rows={3}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="Jelaskan arsitektur atau tujuan dApp di devnet..."
+            placeholder="Jelaskan arsitektur atau tujuan dApp di INFINITY CHAIN..."
             className="w-full rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] px-3.5 py-2.5 text-sm focus:outline-none focus:border-sky-500"
           />
         </div>
@@ -133,7 +142,7 @@ export default function DeployPage() {
       {/* List Deployed dApps */}
       <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden">
         <div className="px-5 py-4 border-b border-[var(--border-hairline)]">
-          <h3 className="text-sm font-semibold">dApp Terdeploy ({state.dapps.length})</h3>
+          <h2 className="text-sm font-semibold">dApp Terdeploy ({state.dapps.length})</h2>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">

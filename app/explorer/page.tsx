@@ -42,7 +42,7 @@ export default function ExplorerPage() {
         <p className="text-xs text-[var(--text-muted)]">
           Block &amp; Transaction Explorer · Chain {state.chainId} · Verifikasi SHA3-512
         </p>
-        <h2 className="mt-1 text-2xl font-bold tracking-tight">Infinity Net Explorer</h2>
+        <h1 className="mt-1 text-2xl font-bold tracking-tight">INFINITY CHAIN Explorer</h1>
       </div>
 
       {/* Search Bar */}
@@ -55,7 +55,7 @@ export default function ExplorerPage() {
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Cari nomor block (misal 2048), Tx Hash (0x...), atau alamat cosmos1..."
+          placeholder="Cari nomor block (misal 4096), Tx Hash (0x...), atau alamat infc1..."
           className="w-full rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] px-4 py-2.5 text-sm font-mono focus:outline-none focus:border-sky-500"
         />
       </section>
@@ -64,7 +64,7 @@ export default function ExplorerPage() {
       {inspectedTx && (
         <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold">Detail Transaksi</h3>
+            <h2 className="text-sm font-semibold">Detail Transaksi Layer-1</h2>
             <span className="text-xs font-mono text-emerald-500">
               PQC Shield SHA3-512: {inspectedTx.pqcVerified ? 'VERIFIED (Simulasi)' : 'UNVERIFIED'}
             </span>
@@ -91,7 +91,7 @@ export default function ExplorerPage() {
             <div>
               <dt className="text-[var(--text-muted)]">Jumlah &amp; Fee</dt>
               <dd className="font-mono tabular-nums mt-0.5">
-                {inspectedTx.amount.toLocaleString()} INFT (Fee: {inspectedTx.fee} INFT)
+                {inspectedTx.amount.toLocaleString()} INFC (Fee: {inspectedTx.fee} INFC)
               </dd>
             </div>
             <div>
@@ -111,7 +111,7 @@ export default function ExplorerPage() {
       {/* List Transaksi */}
       <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden">
         <div className="px-5 py-4 border-b border-[var(--border-hairline)]">
-          <h3 className="text-sm font-semibold">Transaksi ({filteredTxs.length})</h3>
+          <h2 className="text-sm font-semibold">Transaksi ({filteredTxs.length})</h2>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
@@ -140,10 +140,10 @@ export default function ExplorerPage() {
                     {tx.from} → {tx.to}
                   </td>
                   <td className="py-3 px-4 font-mono tabular-nums text-right whitespace-nowrap">
-                    {tx.amount.toLocaleString()} INFT
+                    {tx.amount.toLocaleString()} INFC
                   </td>
                   <td className="py-3 px-4 font-mono tabular-nums text-right text-[var(--text-muted)] whitespace-nowrap">
-                    {tx.fee} INFT
+                    {tx.fee} INFC
                   </td>
                   <td className="py-3 px-4 font-mono tabular-nums text-right whitespace-nowrap">
                     #{tx.blockNumber}
@@ -158,7 +158,7 @@ export default function ExplorerPage() {
       {/* 20 Block Terakhir */}
       <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden">
         <div className="px-5 py-4 border-b border-[var(--border-hairline)]">
-          <h3 className="text-sm font-semibold">20 Block Terakhir</h3>
+          <h2 className="text-sm font-semibold">20 Block Terakhir (Block Time 3s · Finality &lt;1s)</h2>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
@@ -169,7 +169,7 @@ export default function ExplorerPage() {
                 <th className="py-3 px-4 font-medium">Proposer</th>
                 <th className="py-3 px-4 font-medium text-right">Tx</th>
                 <th className="py-3 px-4 font-medium text-right">TPS</th>
-                <th className="py-3 px-4 font-medium text-right">Latency</th>
+                <th className="py-3 px-4 font-medium text-right">Finality</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-hairline)]">
@@ -186,7 +186,9 @@ export default function ExplorerPage() {
                   <td className="py-3 px-4 font-mono tabular-nums text-right">
                     {b.tps.toLocaleString()}
                   </td>
-                  <td className="py-3 px-4 font-mono tabular-nums text-right">{b.blockTimeMs} ms</td>
+                  <td className="py-3 px-4 font-mono tabular-nums text-right text-emerald-500">
+                    {b.finalityMs} ms
+                  </td>
                 </tr>
               ))}
             </tbody>

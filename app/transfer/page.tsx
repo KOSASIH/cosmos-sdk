@@ -11,13 +11,13 @@ import {
 import { useDevnet } from '@/lib/devnet-store';
 
 export default function TransferPage() {
-  const { state, activeWallet, transferInft, mintFaucet, burnInft } = useDevnet();
+  const { state, activeWallet, transferInfc, mintFaucet, burnInfc } = useDevnet();
   const [recipient, setRecipient] = useState(
     state.wallets.find((w) => w.address !== activeWallet.address)?.address ??
-      'cosmos1kosasih_treasury_devnet'
+      'infc1kosasih_treasury'
   );
   const [amountInput, setAmountInput] = useState('500');
-  const [memo, setMemo] = useState('Transfer INFINITY NET v2.0');
+  const [memo, setMemo] = useState('Transfer INFC Layer-1');
   const [burnAmount, setBurnAmount] = useState('100');
 
   const numericAmount = Number(amountInput) || 0;
@@ -50,12 +50,12 @@ export default function TransferPage() {
 
   const handleTransfer = (e: React.FormEvent) => {
     e.preventDefault();
-    transferInft(recipient, numericAmount, memo);
+    transferInfc(recipient, numericAmount, memo);
   };
 
   const handleBurn = (e: React.FormEvent) => {
     e.preventDefault();
-    burnInft(Number(burnAmount) || 0);
+    burnInfc(Number(burnAmount) || 0);
   };
 
   return (
@@ -63,24 +63,24 @@ export default function TransferPage() {
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div>
           <p className="text-xs text-[var(--text-muted)]">
-            Modul x/infinity · Oracle Fee x/ai · PQC Shield SHA3-512 x/quantum
+            Modul x/bank · Oracle Fee x/ai · PQC Shield SHA3-512 x/quantum
           </p>
-          <h2 className="mt-1 text-2xl font-bold tracking-tight">
-            Transfer, Mint &amp; Burn INFT
-          </h2>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight">
+            Transfer, Faucet &amp; Burn INFC
+          </h1>
         </div>
 
         <button
           type="button"
           onClick={() => mintFaucet(10_000)}
-          className="px-4 py-2 text-xs font-medium bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] border border-[var(--border-hairline)] rounded-lg transition-colors whitespace-nowrap self-start"
+          className="px-4 py-2 text-xs font-semibold text-slate-950 bg-sky-400 hover:bg-sky-300 rounded-lg transition-colors whitespace-nowrap self-start"
         >
-          Mint Faucet +10,000 INFT
+          Mint Faucet +10,000 INFC
         </button>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Form Kirim INFT */}
+        {/* Form Kirim INFC */}
         <form
           onSubmit={handleTransfer}
           className="lg:col-span-7 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-5"
@@ -93,7 +93,7 @@ export default function TransferPage() {
                 <p className="text-xs font-mono text-[var(--text-muted)]">{activeWallet.address}</p>
               </div>
               <span className="text-sm font-mono tabular-nums font-semibold text-sky-500">
-                {activeWallet.balance.toLocaleString()} INFT
+                {activeWallet.balance.toLocaleString()} INFC
               </span>
             </div>
           </div>
@@ -107,7 +107,7 @@ export default function TransferPage() {
               type="text"
               value={recipient}
               onChange={(e) => setRecipient(e.target.value)}
-              placeholder="cosmos1..."
+              placeholder="infc1..."
               className="w-full rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] px-3.5 py-2.5 text-sm font-mono focus:outline-none focus:border-sky-500"
               required
             />
@@ -130,7 +130,7 @@ export default function TransferPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label htmlFor="amount-input" className="block text-xs font-medium mb-1.5">
-                Jumlah INFT
+                Jumlah INFC
               </label>
               <input
                 id="amount-input"
@@ -166,7 +166,7 @@ export default function TransferPage() {
               type="submit"
               className="px-5 py-2.5 text-xs font-semibold text-slate-950 bg-sky-400 hover:bg-sky-300 rounded-lg transition-colors whitespace-nowrap"
             >
-              Kirim INFT Sekarang
+              Kirim INFC Sekarang
             </button>
           </div>
         </form>
@@ -175,7 +175,7 @@ export default function TransferPage() {
         <div className="lg:col-span-5 space-y-6">
           <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4">
             <div className="flex items-center justify-between gap-3">
-              <h3 className="text-sm font-semibold">Estimasi AI &amp; PQC Shield</h3>
+              <h2 className="text-sm font-semibold">Estimasi AI &amp; PQC Shield</h2>
               <span className="inline-flex items-center gap-1.5 text-xs font-mono text-emerald-500">
                 <ShieldCheck className="w-4 h-4" />
                 {pqcVerified ? 'Quantum-Safe (Sim)' : 'Unverified'}
@@ -185,10 +185,10 @@ export default function TransferPage() {
             <dl className="space-y-2.5 text-xs border-t border-[var(--border-hairline)] pt-4">
               <div className="flex justify-between gap-4">
                 <dt className="text-[var(--text-muted)]">Estimasi Fee AI (x/ai)</dt>
-                <dd className="font-mono tabular-nums">{feeAi.predictedFee} INFT</dd>
+                <dd className="font-mono tabular-nums">{feeAi.predictedFee} INFC</dd>
               </div>
               <div className="flex justify-between gap-4">
-                <dt className="text-[var(--text-muted)]">Auto-Suggest Gas</dt>
+                <dt className="text-[var(--text-muted)]">Rekomendasi Gas</dt>
                 <dd className="font-mono tabular-nums">{gasAi.suggestedGas.toLocaleString()} ugas</dd>
               </div>
               <div className="flex justify-between gap-4">
@@ -198,7 +198,7 @@ export default function TransferPage() {
               <div className="flex justify-between gap-4 pt-2 border-t border-[var(--border-hairline)]">
                 <dt className="font-medium">Total Debit</dt>
                 <dd className="font-mono tabular-nums font-semibold text-sky-500">
-                  {totalDebit.toFixed(6)} INFT
+                  {totalDebit.toFixed(6)} INFC
                 </dd>
               </div>
             </dl>
@@ -215,7 +215,12 @@ export default function TransferPage() {
             onSubmit={handleBurn}
             className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 space-y-3"
           >
-            <h3 className="text-sm font-semibold">Burn Token INFT (x/infinity)</h3>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold">Burn Token INFC (x/bank)</h2>
+              <span className="text-xs font-mono tabular-nums text-amber-500">
+                Total Burn: {state.burnedSupply.toLocaleString()} INFC
+              </span>
+            </div>
             <p className="text-xs text-[var(--text-muted)]">
               Mengurangi suplai beredar dari wallet aktif secara simulasi.
             </p>
@@ -233,7 +238,7 @@ export default function TransferPage() {
                 type="submit"
                 className="px-4 py-2 text-xs font-semibold text-red-100 bg-red-600 hover:bg-red-500 rounded-lg transition-colors whitespace-nowrap"
               >
-                Burn INFT
+                Burn INFC
               </button>
             </div>
           </form>
@@ -243,24 +248,26 @@ export default function TransferPage() {
       {/* Saldo Semua Wallet & Riwayat Transfer */}
       <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden">
         <div className="px-5 py-4 border-b border-[var(--border-hairline)]">
-          <h3 className="text-sm font-semibold">Saldo Wallet Simulasi</h3>
+          <h2 className="text-sm font-semibold">Saldo Wallet Genesis &amp; Simulasi</h2>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="border-b border-[var(--border-hairline)] text-[var(--text-muted)]">
                 <th className="py-3 px-4 font-medium">Wallet</th>
+                <th className="py-3 px-4 font-medium">Peran</th>
                 <th className="py-3 px-4 font-medium">Alamat</th>
-                <th className="py-3 px-4 font-medium text-right">Saldo INFT</th>
+                <th className="py-3 px-4 font-medium text-right">Saldo INFC</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-hairline)]">
               {state.wallets.map((w) => (
                 <tr key={w.address} className="hover:bg-[var(--bg-subtle)]/40">
                   <td className="py-3 px-4 font-medium">{w.label}</td>
+                  <td className="py-3 px-4 text-[var(--text-muted)]">{w.role}</td>
                   <td className="py-3 px-4 font-mono text-[var(--text-muted)]">{w.address}</td>
                   <td className="py-3 px-4 font-mono tabular-nums text-right font-semibold">
-                    {w.balance.toLocaleString()} INFT
+                    {w.balance.toLocaleString()} INFC
                   </td>
                 </tr>
               ))}

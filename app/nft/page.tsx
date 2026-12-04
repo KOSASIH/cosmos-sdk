@@ -25,9 +25,9 @@ export default function NftPage() {
     <div className="space-y-8">
       <div>
         <p className="text-xs text-[var(--text-muted)]">
-          Modul x/nft · Mint NFT Infinity, Galeri, Transfer &amp; Marketplace INFT (Simulasi)
+          Modul x/nft · Mint NFT Infinity, Galeri, Transfer &amp; Marketplace INFC (Simulasi)
         </p>
-        <h2 className="mt-1 text-2xl font-bold tracking-tight">NFT Studio &amp; Marketplace</h2>
+        <h1 className="mt-1 text-2xl font-bold tracking-tight">NFT Studio &amp; Marketplace (INFC)</h1>
       </div>
 
       {/* Form Mint NFT */}
@@ -36,8 +36,8 @@ export default function NftPage() {
         className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-5"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold">Mint NFT Infinity Baru</h3>
-          <span className="text-xs font-mono text-[var(--text-muted)]">Biaya Mint: 25 INFT</span>
+          <h2 className="text-sm font-semibold">Mint NFT Infinity Baru</h2>
+          <span className="text-xs font-mono text-[var(--text-muted)]">Biaya Mint: 25 INFC</span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -50,7 +50,7 @@ export default function NftPage() {
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Contoh: Quantum Sentinel #04"
+              placeholder="Contoh: Infinity Chain Relic #03"
               className="w-full rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] px-3.5 py-2.5 text-sm focus:outline-none focus:border-sky-500"
               required
             />
@@ -100,7 +100,7 @@ export default function NftPage() {
             type="submit"
             className="px-5 py-2.5 text-xs font-semibold text-slate-950 bg-sky-400 hover:bg-sky-300 rounded-lg transition-colors whitespace-nowrap"
           >
-            Mint NFT (25 INFT)
+            Mint NFT (25 INFC)
           </button>
         </div>
       </form>
@@ -109,7 +109,7 @@ export default function NftPage() {
       <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
         {state.nft.map((item) => {
           const isOwner = item.owner === activeWallet.address;
-          const sellVal = sellPrices[item.tokenId] ?? String(item.priceInft || 500);
+          const sellVal = sellPrices[item.tokenId] ?? String(item.priceInfc || 500);
           const targetVal =
             transferTargets[item.tokenId] ??
             state.wallets.find((w) => w.address !== activeWallet.address)?.address ??
@@ -154,7 +154,7 @@ export default function NftPage() {
                           setSellPrices((prev) => ({ ...prev, [item.tokenId]: e.target.value }))
                         }
                         className="w-28 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-hairline)] px-2.5 py-1.5 text-xs font-mono tabular-nums"
-                        aria-label="Harga Jual INFT"
+                        aria-label="Harga Jual INFC"
                       />
                       <button
                         type="button"
@@ -194,14 +194,14 @@ export default function NftPage() {
                 ) : item.forSale ? (
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-sm font-mono tabular-nums font-semibold text-emerald-500">
-                      {item.priceInft.toLocaleString()} INFT
+                      {item.priceInfc.toLocaleString()} INFC
                     </span>
                     <button
                       type="button"
                       onClick={() => buyNft(item.tokenId)}
                       className="px-4 py-2 text-xs font-semibold text-slate-950 bg-sky-400 hover:bg-sky-300 rounded-lg transition-colors whitespace-nowrap"
                     >
-                      Beli dengan INFT
+                      Beli dengan INFC
                     </button>
                   </div>
                 ) : (

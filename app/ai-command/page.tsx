@@ -24,7 +24,7 @@ export default function AiCommandCenterPage() {
     {
       id: 'init-ai',
       role: 'ai',
-      text: 'AI Command Center (x/ai) aktif. Tanyakan tentang gas fee, prediksi TPS, staking APY, saldo wallet, atau status anomali devnet.',
+      text: 'AI Command Center (x/ai) untuk INFINITY CHAIN aktif. Tanyakan tentang gas fee INFC, prediksi TPS, 5 validator PQC, atau deteksi anomali.',
     },
   ]);
 
@@ -57,9 +57,9 @@ export default function AiCommandCenterPage() {
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div>
           <p className="text-xs text-[var(--text-muted)]">
-            Modul x/ai · Prediksi Fee &amp; TPS, Rekomendasi Gas, Deteksi Anomali (0–100)
+            Modul x/ai · Prediksi Fee INFC &amp; TPS, Rekomendasi Gas, Deteksi Anomali (0–100)
           </p>
-          <h2 className="mt-1 text-2xl font-bold tracking-tight">AI Command Center</h2>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight">AI Command Center (x/ai)</h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
@@ -93,7 +93,7 @@ export default function AiCommandCenterPage() {
         <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
           <p className="text-xs text-[var(--text-muted)]">Prediksi Fee Dinamis (x/ai)</p>
           <p className="mt-2 text-2xl font-mono tabular-nums font-semibold">
-            {feeInfo.predictedFee} INFT
+            {feeInfo.predictedFee} INFC
           </p>
           <p className="mt-1 text-xs font-mono tabular-nums text-[var(--text-muted)]">
             Confidence {feeInfo.confidencePct}% · Load {(feeInfo.networkLoad * 100).toFixed(0)}%
@@ -114,20 +114,22 @@ export default function AiCommandCenterPage() {
       {/* Chat AI Simulasi + Charts */}
       <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold">Chat AI Simulasi Jaringan (Deterministic x/ai)</h3>
+          <h2 className="text-sm font-semibold">Chat AI Simulasi Layer-1 (Deterministic x/ai)</h2>
           <div className="flex flex-wrap gap-2">
-            {['Bagaimana gas fee sekarang?', 'Apakah ada anomali?', 'Prediksi TPS & block?'].map(
-              (preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  onClick={() => setQuestion(preset)}
-                  className="px-2.5 py-1 text-xs bg-[var(--bg-subtle)] hover:opacity-85 border border-[var(--border-hairline)] rounded-md"
-                >
-                  {preset}
-                </button>
-              )
-            )}
+            {[
+              'Bagaimana gas fee INFC?',
+              'Apakah ada anomali / slashing?',
+              'Status validator & APY?',
+            ].map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => setQuestion(preset)}
+                className="px-2.5 py-1 text-xs bg-[var(--bg-subtle)] hover:opacity-85 border border-[var(--border-hairline)] rounded-md"
+              >
+                {preset}
+              </button>
+            ))}
           </div>
         </div>
 
@@ -142,7 +144,7 @@ export default function AiCommandCenterPage() {
               }`}
             >
               <span className="font-mono font-semibold block mb-1">
-                {m.role === 'user' ? 'Anda' : 'Infinity AI Oracle'}
+                {m.role === 'user' ? 'Anda' : 'Infinity Chain AI Oracle'}
               </span>
               <span>{m.text}</span>
             </div>
@@ -154,7 +156,7 @@ export default function AiCommandCenterPage() {
             type="text"
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
-            placeholder="Ketik pertanyaan seputar chain infinity-devnet-2..."
+            placeholder="Ketik pertanyaan seputar chain infinity-chain-1..."
             className="flex-1 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] px-3.5 py-2.5 text-sm focus:outline-none focus:border-sky-500"
           />
           <button
@@ -171,7 +173,7 @@ export default function AiCommandCenterPage() {
       {/* Log Anomali */}
       <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden">
         <div className="px-5 py-4 border-b border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-sm font-semibold">Log Anomali (Skor 0–100)</h3>
+          <h2 className="text-sm font-semibold">Log Anomali (Skor 0–100)</h2>
           <div className="flex items-center gap-1 p-1 bg-[var(--bg-canvas)] border border-[var(--border-hairline)] rounded-lg">
             {(['ALL', 'NOMINAL', 'WARNING', 'ANOMALY'] as const).map((item) => (
               <button

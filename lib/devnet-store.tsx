@@ -8,14 +8,14 @@ import {
   type BridgeTransfer,
   type DeployedDApp,
   type GovProposal,
-  type InfinityNetProjectState,
+  type InfinityChainState,
   type InfinityNft,
   type NftRarity,
   type TxRecord,
   type WalletAccount,
   MAX_SUPPLY,
-  STORAGE_KEY_V2,
-  createInitialV2State,
+  STORAGE_KEY_CHAIN,
+  createInitialChainState,
   deriveTxHash,
   detectAnomalyAi,
   hashPqcSha3512,
@@ -34,30 +34,31 @@ interface ActionResult<T = undefined> {
   data?: T;
 }
 
-interface DevnetContextValue {
-  state: InfinityNetProjectState;
+interface ChainContextValue {
+  state: InfinityChainState;
   hydrated: boolean;
   activeWallet: WalletAccount;
   toasts: ToastMessage[];
   dismissToast: (id: string) => void;
-  pushToast: (kind: 'success' | 'error', message: string) => void;
   setActiveWallet: (address: string) => void;
   renameActiveWallet: (newLabel: string) => void;
   setTheme: (theme: AppTheme) => void;
   advanceBlock: (silent?: boolean) => void;
   mintFaucet: (amount?: number) => ActionResult;
-  burnInft: (amount: number) => ActionResult;
-  transferInft: (toAddress: string, amount: number, memo: string) => ActionResult<TxRecord>;
-  stakeInft: (validatorAddr: string, amount: number) => ActionResult;
-  unstakeInft: (validatorAddr: string, amount: number) => ActionResult;
+  burnInfc: (amount: number) => ActionResult;
+  transferInfc: (toAddress: string, amount: number, memo: string) => ActionResult<TxRecord>;
+  delegateInfc: (validatorAddr: string, amount: number) => ActionResult;
+  undelegateInfc: (validatorAddr: string, amount: number) => ActionResult;
   completeUnbonding: (unbondId: string) => ActionResult;
   claimAllRewards: () => ActionResult<number>;
+  slashValidatorOffline: (validatorAddr: string) => ActionResult;
+  unjailValidator: (validatorAddr: string) => ActionResult;
   createProposal: (title: string, description: string) => ActionResult<GovProposal>;
-  voteProposal: (proposalId: number, option: 'yes' | 'no' | 'abstain') => ActionResult;
-  bridgeInft: (targetChain: BridgeChain, amount: number) => ActionResult<BridgeTransfer>;
+  voteProposal: (proposalId: number, option: 'yes' | 'no' | 'abstain' | 'veto') => ActionResult;
+  bridgeInfc: (targetChain: BridgeChain, amount: number) => ActionResult<BridgeTransfer>;
   mintNft: (name: string, emoji: string, rarity: NftRarity) => ActionResult<InfinityNft>;
   transferNft: (tokenId: string, toAddress: string) => ActionResult;
-  listNftForSale: (tokenId: string, priceInft: number) => ActionResult;
+  listNftForSale: (tokenId: string, priceInfc: number) => ActionResult;
   buyNft: (tokenId: string) => ActionResult;
   deployDApp: (input: {
     name: string;
@@ -69,13 +70,13 @@ interface DevnetContextValue {
   runAnomalyScan: (simulateSpike?: boolean) => AnomalyLog;
   exportStateJson: () => string;
   importStateJson: (jsonText: string) => ActionResult;
-  resetDevnet: () => void;
+  resetChain: () => void;
 }
 
-const DevnetContext = createContext<DevnetContextValue | null>(null);
+const ChainContext = createContext<ChainContextValue | null>(null);
 
 export function DevnetProvider({ children }: { children: React.ReactNode }) {
-  const [state, setState] = useState<InfinityNetProjectState>(() => createInitialV2State());
+  const [state, setState] = useState<InfinityChainState>(() => createInitialChainState());
   const [hydrated, setHydrated] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
@@ -87,49 +88,41 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
     (kind: 'success' | 'error', message: string) => {
       const id = `toast-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
       setToasts((prev) => [...prev.slice(-3), { id, kind, message }]);
-      setTimeout(() => {
-        dismissToast(id);
-      }, 4000);
+      setTimeout(() => dismissToast(id), 4000);
     },
     [dismissToast]
   );
 
-  // Hydrate from localStorage
   useEffect(() => {
     try {
-      const raw = window.localStorage.getItem(STORAGE_KEY_V2);
+      const raw = window.localStorage.getItem(STORAGE_KEY_CHAIN);
       if (raw) {
-        const parsed = JSON.parse(raw) as InfinityNetProjectState;
-        if (parsed && typeof parsed.blockHeight === 'number' && Array.isArray(parsed.wallets)) {
+        const parsed = JSON.parse(raw) as InfinityChainState;
+        if (parsed && parsed.chainId === 'infinity-chain-1' && Array.isArray(parsed.validators)) {
           setState(parsed);
         }
       }
     } catch {
-      // Fallback ke initial state
+      // Gunakan state awal
     } finally {
       setHydrated(true);
     }
   }, []);
 
-  // Persist to localStorage
   useEffect(() => {
     if (!hydrated) return;
     try {
-      window.localStorage.setItem(STORAGE_KEY_V2, JSON.stringify(state));
+      window.localStorage.setItem(STORAGE_KEY_CHAIN, JSON.stringify(state));
     } catch {
-      // Abaikan jika kuota penuh
+      // Abaikan jika storage penuh
     }
   }, [state, hydrated]);
 
-  // Apply theme class to <html>
   useEffect(() => {
     const root = document.documentElement;
     root.classList.remove('dark', 'theme-midnight');
-    if (state.theme === 'obsidian') {
-      root.classList.add('dark');
-    } else if (state.theme === 'midnight') {
-      root.classList.add('dark', 'theme-midnight');
-    }
+    if (state.theme === 'obsidian') root.classList.add('dark');
+    else if (state.theme === 'midnight') root.classList.add('dark', 'theme-midnight');
   }, [state.theme]);
 
   const advanceBlock = useCallback(
@@ -137,26 +130,24 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
       setState((prev) => {
         const nextHeight = prev.blockHeight + 1;
         const nextTps = Math.max(
-          1850,
-          Math.min(3400, Math.round(prev.tps + (Math.random() - 0.48) * 140))
+          2100,
+          Math.min(3600, Math.round(prev.tps + (Math.random() - 0.48) * 140))
         );
-        const nextBlockTime = Math.max(
-          640,
-          Math.min(1080, Math.round(780 + (Math.random() - 0.5) * 90))
-        );
+        const finalityMs = Math.max(410, Math.min(890, Math.round(620 + (Math.random() - 0.5) * 140)));
         const nowIso = new Date().toISOString();
+        const bonded = prev.validators.filter((v) => v.status === 'BONDED');
         const proposer =
-          prev.validators[nextHeight % prev.validators.length]?.moniker ?? 'KOSASIH Genesis';
+          bonded[nextHeight % Math.max(1, bonded.length)]?.moniker ?? 'KOSASIH Genesis';
 
         const newBlock = {
           height: nextHeight,
-          hash: deriveTxHash(`block:${nextHeight}:${nowIso}`),
+          hash: deriveTxHash(`infc-block:${nextHeight}:${nowIso}`),
           proposer,
           txCount: Math.floor(Math.random() * 4) + 1,
           tps: nextTps,
-          blockTimeMs: nextBlockTime,
-          gasUtilizationPct: Math.round(38 + Math.random() * 44),
-          sha3512Root: hashPqcSha3512(`block-root:${nextHeight}:${nowIso}`),
+          blockTimeMs: 3000,
+          finalityMs,
+          sha3512Root: hashPqcSha3512(`infc-root:${nextHeight}:${nowIso}`),
           timestamp: nowIso,
         };
 
@@ -164,48 +155,47 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
           ...prev,
           blockHeight: nextHeight,
           tps: nextTps,
-          blockTimeMs: nextBlockTime,
+          finalityMs,
           blocks: [newBlock, ...prev.blocks.slice(0, 24)],
         };
       });
       if (!silent) {
-        pushToast('success', 'Blok baru berhasil diproduksi pada devnet.');
+        pushToast('success', 'Block baru committed di infinity-chain-1 (Finality < 1s).');
       }
     },
     [pushToast]
   );
 
-  // Live auto-increment block every 3 seconds
+  // Auto-block every 3 seconds
   useEffect(() => {
     if (!hydrated) return;
-    const blockTimer = setInterval(() => {
-      advanceBlock(true);
-    }, 3000);
-    return () => clearInterval(blockTimer);
+    const timer = setInterval(() => advanceBlock(true), 3000);
+    return () => clearInterval(timer);
   }, [hydrated, advanceBlock]);
 
-  // Live staking reward accrual every 1 second (12.5% APY accelerated for devnet visibility)
+  // Live 15% APY reward accrual every 1 second
   useEffect(() => {
     if (!hydrated) return;
-    const rewardTimer = setInterval(() => {
+    const timer = setInterval(() => {
       setState((prev) => {
-        const hasStake = prev.validators.some((v) => v.stakedByUser > 0);
-        if (!hasStake) return prev;
+        const hasBondedStake = prev.validators.some(
+          (v) => v.stakedByUser > 0 && v.status === 'BONDED'
+        );
+        if (!hasBondedStake) return prev;
         return {
           ...prev,
           validators: prev.validators.map((v) => {
-            if (v.stakedByUser <= 0) return v;
-            // Devnet simulation multiplier (1000x real-time APY so users observe live ticking)
+            if (v.stakedByUser <= 0 || v.status !== 'BONDED') return v;
             const perSecond = (v.stakedByUser * (v.apy / 100) * 1000) / 31_536_000;
             return {
               ...v,
-              pendingReward: Number((v.pendingReward + Math.max(0.002, perSecond)).toFixed(4)),
+              pendingReward: Number((v.pendingReward + Math.max(0.0025, perSecond)).toFixed(4)),
             };
           }),
         };
       });
     }, 1000);
-    return () => clearInterval(rewardTimer);
+    return () => clearInterval(timer);
   }, [hydrated]);
 
   const activeWallet =
@@ -232,25 +222,18 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
 
   const setTheme = (theme: AppTheme) => {
     setState((prev) => ({ ...prev, theme }));
-    pushToast('success', `Tema antarmuka diubah ke ${theme}.`);
+    pushToast('success', `Tema tampilan diubah ke ${theme}.`);
   };
 
   const mintFaucet = (amount = 10_000): ActionResult => {
-    if (amount <= 0) {
-      pushToast('error', 'Jumlah mint harus > 0 INFT.');
-      return { ok: false, message: 'Jumlah mint harus > 0 INFT.' };
-    }
-    if (state.circulatingSupply + amount > MAX_SUPPLY) {
-      const msg = 'Melebihi total supply cap 1,000,000,000 INFT.';
+    if (amount <= 0 || state.circulatingSupply + amount > MAX_SUPPLY) {
+      const msg = 'Melebihi total supply 1,000,000,000 INFC.';
       pushToast('error', msg);
       return { ok: false, message: msg };
     }
-
     const nextHeight = state.blockHeight + 1;
     const nowIso = new Date().toISOString();
-    const txHash = deriveTxHash(`mint:${nextHeight}:${activeWallet.address}:${amount}:${nowIso}`);
-    const digest = hashPqcSha3512(`${txHash}:${activeWallet.address}:${amount}`);
-
+    const txHash = deriveTxHash(`mint:${nextHeight}:${activeWallet.address}:${nowIso}`);
     setState((prev) => ({
       ...prev,
       blockHeight: nextHeight,
@@ -266,40 +249,31 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
           blockNumber: nextHeight,
           timestamp: nowIso,
           type: 'MINT',
-          from: 'x/infinity:faucet',
+          from: 'x/bank:faucet',
           to: activeWallet.address,
           amount,
           fee: 0,
-          sha3512Digest: digest,
+          sha3512Digest: hashPqcSha3512(txHash),
           pqcVerified: true,
-          memo: 'Faucet Mint x/infinity',
+          memo: 'Faucet Mint +10,000 INFC',
         },
         ...prev.txs,
       ],
     }));
-
-    const msg = `Berhasil mint ${amount.toLocaleString()} INFT ke ${activeWallet.label}.`;
+    const msg = `Mint +${amount.toLocaleString()} INFC ke ${activeWallet.label} berhasil.`;
     pushToast('success', msg);
     return { ok: true, message: msg };
   };
 
-  const burnInft = (amount: number): ActionResult => {
-    if (!Number.isFinite(amount) || amount <= 0) {
-      const msg = 'Jumlah burn harus lebih besar dari 0 INFT.';
+  const burnInfc = (amount: number): ActionResult => {
+    if (!Number.isFinite(amount) || amount <= 0 || activeWallet.balance < amount) {
+      const msg = 'Jumlah burn tidak valid atau saldo INFC tidak cukup.';
       pushToast('error', msg);
       return { ok: false, message: msg };
     }
-    if (activeWallet.balance < amount) {
-      const msg = 'Saldo wallet tidak mencukupi untuk burn.';
-      pushToast('error', msg);
-      return { ok: false, message: msg };
-    }
-
     const nextHeight = state.blockHeight + 1;
     const nowIso = new Date().toISOString();
     const txHash = deriveTxHash(`burn:${nextHeight}:${activeWallet.address}:${amount}:${nowIso}`);
-    const digest = hashPqcSha3512(`${txHash}:BURN:${amount}`);
-
     setState((prev) => ({
       ...prev,
       blockHeight: nextHeight,
@@ -317,62 +291,44 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
           timestamp: nowIso,
           type: 'BURN',
           from: activeWallet.address,
-          to: 'x/infinity:burn_sink',
+          to: 'x/bank:burn_sink',
           amount,
           fee: 0.002,
-          sha3512Digest: digest,
+          sha3512Digest: hashPqcSha3512(txHash),
           pqcVerified: true,
-          memo: 'Burn INFT x/infinity',
+          memo: 'Burn INFC Token (x/bank)',
         },
         ...prev.txs,
       ],
     }));
-
-    const msg = `Berhasil burn ${amount.toLocaleString()} INFT secara permanen (simulasi).`;
+    const msg = `Berhasil burn ${amount.toLocaleString()} INFC.`;
     pushToast('success', msg);
     return { ok: true, message: msg };
   };
 
-  const transferInft = (
+  const transferInfc = (
     toAddress: string,
     amount: number,
     memo: string
   ): ActionResult<TxRecord> => {
     const cleanTo = toAddress.trim();
-    if (!cleanTo) {
-      const msg = 'Alamat penerima wajib diisi.';
+    if (!cleanTo || cleanTo === activeWallet.address || !Number.isFinite(amount) || amount <= 0) {
+      const msg = 'Alamat penerima atau jumlah INFC tidak valid.';
       pushToast('error', msg);
       return { ok: false, message: msg };
     }
-    if (cleanTo === activeWallet.address) {
-      const msg = 'Alamat penerima tidak boleh sama dengan pengirim.';
-      pushToast('error', msg);
-      return { ok: false, message: msg };
-    }
-    if (!Number.isFinite(amount) || amount <= 0) {
-      const msg = 'Jumlah transfer harus > 0 INFT.';
-      pushToast('error', msg);
-      return { ok: false, message: msg };
-    }
-
     const feeInfo = predictFeeAi(260 + memo.length, state.tps);
     const totalDebit = Number((amount + feeInfo.predictedFee).toFixed(6));
-
     if (activeWallet.balance < totalDebit) {
-      const msg = `Saldo tidak mencukupi. Dibutuhkan ${totalDebit.toFixed(6)} INFT (termasuk fee ${feeInfo.predictedFee} INFT).`;
+      const msg = `Saldo kurang. Butuh ${totalDebit.toFixed(6)} INFC (termasuk fee AI).`;
       pushToast('error', msg);
       return { ok: false, message: msg };
     }
 
     const nextHeight = state.blockHeight + 1;
     const nowIso = new Date().toISOString();
-    const txHash = deriveTxHash(
-      `tx:${nextHeight}:${activeWallet.address}:${cleanTo}:${amount}:${nowIso}`
-    );
-    const digest = hashPqcSha3512(
-      `${txHash}:${activeWallet.address}:${cleanTo}:${amount}:${feeInfo.predictedFee}:${memo}`
-    );
-
+    const txHash = deriveTxHash(`tx:${nextHeight}:${activeWallet.address}:${cleanTo}:${amount}:${nowIso}`);
+    const digest = hashPqcSha3512(`${txHash}:${activeWallet.address}:${cleanTo}:${amount}:${memo}`);
     const txRecord: TxRecord = {
       txHash,
       blockNumber: nextHeight,
@@ -384,31 +340,29 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
       fee: feeInfo.predictedFee,
       sha3512Digest: digest,
       pqcVerified: true,
-      memo: memo.trim() || 'Transfer INFT Devnet',
+      memo: memo.trim() || 'Transfer INFC Layer-1',
     };
-
     const anomaly = detectAnomalyAi({
       txHash,
       amount,
       fee: feeInfo.predictedFee,
-      txPerMinute: amount >= 1_000_000 ? 45 : 4,
+      txPerMinute: amount >= 1_000_000 ? 46 : 3,
     });
-
     const newBlock = {
       height: nextHeight,
-      hash: deriveTxHash(`block:${nextHeight}:${nowIso}`),
+      hash: deriveTxHash(`infc-block:${nextHeight}:${nowIso}`),
       proposer: 'KOSASIH Genesis',
       txCount: 1,
-      tps: state.tps + 18,
-      blockTimeMs: state.blockTimeMs,
-      gasUtilizationPct: Math.min(95, 54),
-      sha3512Root: hashPqcSha3512(`block-root:${nextHeight}:${txHash}`),
+      tps: state.tps + 15,
+      blockTimeMs: 3000,
+      finalityMs: 580,
+      sha3512Root: hashPqcSha3512(`infc-root:${nextHeight}:${txHash}`),
       timestamp: nowIso,
     };
 
     setState((prev) => {
       const exists = prev.wallets.some((w) => w.address === cleanTo);
-      const updatedWallets = prev.wallets.map((w) => {
+      const nextWallets = prev.wallets.map((w) => {
         if (w.address === activeWallet.address) {
           return { ...w, balance: Number((w.balance - totalDebit).toFixed(6)) };
         }
@@ -418,10 +372,10 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
         return w;
       });
       if (!exists) {
-        updatedWallets.push({
+        nextWallets.push({
           address: cleanTo,
           label: `Wallet (${cleanTo.slice(0, 12)}...)`,
-          role: 'Custom Recipient',
+          role: 'Recipient',
           balance: Number(amount.toFixed(6)),
         });
       }
@@ -429,34 +383,28 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
         ...prev,
         blockHeight: nextHeight,
         tps: newBlock.tps,
-        wallets: updatedWallets,
+        wallets: nextWallets,
         blocks: [newBlock, ...prev.blocks.slice(0, 24)],
         txs: [txRecord, ...prev.txs],
         anomalyLogs: [anomaly, ...prev.anomalyLogs],
       };
     });
 
-    const msg = `Transfer ${amount.toLocaleString()} INFT berhasil dicatat di Block #${nextHeight}.`;
+    const msg = `Transfer ${amount.toLocaleString()} INFC sukses di Block #${nextHeight}.`;
     pushToast('success', msg);
     return { ok: true, message: msg, data: txRecord };
   };
 
-  const stakeInft = (validatorAddr: string, amount: number): ActionResult => {
-    if (!Number.isFinite(amount) || amount <= 0) {
-      const msg = 'Jumlah stake harus > 0 INFT.';
-      pushToast('error', msg);
-      return { ok: false, message: msg };
-    }
-    if (activeWallet.balance < amount) {
-      const msg = 'Saldo wallet aktif tidak cukup untuk stake.';
+  const delegateInfc = (validatorAddr: string, amount: number): ActionResult => {
+    const val = state.validators.find((v) => v.operatorAddress === validatorAddr);
+    if (!val || !Number.isFinite(amount) || amount <= 0 || activeWallet.balance < amount) {
+      const msg = 'Validator tidak ditemukan atau saldo INFC tidak mencukupi.';
       pushToast('error', msg);
       return { ok: false, message: msg };
     }
     const nextHeight = state.blockHeight + 1;
     const nowIso = new Date().toISOString();
-    const txHash = deriveTxHash(`stake:${nextHeight}:${validatorAddr}:${amount}:${nowIso}`);
-    const digest = hashPqcSha3512(`${txHash}:${activeWallet.address}:${validatorAddr}`);
-
+    const txHash = deriveTxHash(`delegate:${nextHeight}:${validatorAddr}:${amount}:${nowIso}`);
     setState((prev) => ({
       ...prev,
       blockHeight: nextHeight,
@@ -479,36 +427,33 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
           txHash,
           blockNumber: nextHeight,
           timestamp: nowIso,
-          type: 'STAKE',
+          type: 'DELEGATE',
           from: activeWallet.address,
           to: validatorAddr,
           amount,
           fee: 0.004,
-          sha3512Digest: digest,
+          sha3512Digest: hashPqcSha3512(txHash),
           pqcVerified: true,
-          memo: 'Delegasi staking x/staking (APY 12.5%)',
+          memo: `Delegate ${amount} INFC ke ${val.moniker}`,
         },
         ...prev.txs,
       ],
     }));
-
-    const msg = `Berhasil stake ${amount.toLocaleString()} INFT.`;
+    const msg = `Berhasil delegate ${amount.toLocaleString()} INFC ke ${val.moniker}.`;
     pushToast('success', msg);
     return { ok: true, message: msg };
   };
 
-  const unstakeInft = (validatorAddr: string, amount: number): ActionResult => {
+  const undelegateInfc = (validatorAddr: string, amount: number): ActionResult => {
     const val = state.validators.find((v) => v.operatorAddress === validatorAddr);
     if (!val || !Number.isFinite(amount) || amount <= 0 || amount > val.stakedByUser) {
-      const msg = 'Jumlah unstake melebihi saldo yang sedang di-stake.';
+      const msg = 'Jumlah undelegate melebihi stake Anda.';
       pushToast('error', msg);
       return { ok: false, message: msg };
     }
-
     const nextHeight = state.blockHeight + 1;
     const nowIso = new Date().toISOString();
-    const txHash = deriveTxHash(`unstake:${nextHeight}:${validatorAddr}:${amount}:${nowIso}`);
-
+    const txHash = deriveTxHash(`undelegate:${nextHeight}:${validatorAddr}:${amount}:${nowIso}`);
     setState((prev) => ({
       ...prev,
       blockHeight: nextHeight,
@@ -527,9 +472,8 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
           validatorAddress: validatorAddr,
           validatorMoniker: val.moniker,
           amount,
-          unbondingDays: 7,
-          remainingLabel: '7 hari (simulasi unbonding)',
-          unlockAtMs: Date.now() + 7 * 86_400_000,
+          unbondingDays: 14,
+          remainingLabel: '14 hari (simulasi unbonding)',
           createdAt: nowIso,
         },
         ...prev.unbondingQueue,
@@ -539,29 +483,26 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
           txHash,
           blockNumber: nextHeight,
           timestamp: nowIso,
-          type: 'UNSTAKE',
+          type: 'UNDELEGATE',
           from: validatorAddr,
           to: activeWallet.address,
           amount,
           fee: 0.004,
           sha3512Digest: hashPqcSha3512(txHash),
           pqcVerified: true,
-          memo: 'Permintaan unbonding 7 hari (simulasi)',
+          memo: 'Undelegate (unbonding 14 hari simulasi)',
         },
         ...prev.txs,
       ],
     }));
-
-    const msg = `Unstake ${amount.toLocaleString()} INFT masuk antrean unbonding 7 hari simulasi.`;
+    const msg = `Undelegate ${amount.toLocaleString()} INFC masuk antrean unbonding 14 hari.`;
     pushToast('success', msg);
     return { ok: true, message: msg };
   };
 
   const completeUnbonding = (unbondId: string): ActionResult => {
     const entry = state.unbondingQueue.find((u) => u.id === unbondId);
-    if (!entry) {
-      return { ok: false, message: 'Entri unbonding tidak ditemukan.' };
-    }
+    if (!entry) return { ok: false, message: 'Entri unbonding tidak ditemukan.' };
     setState((prev) => ({
       ...prev,
       unbondingQueue: prev.unbondingQueue.filter((u) => u.id !== unbondId),
@@ -571,7 +512,7 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
           : w
       ),
     }));
-    const msg = `Unbonding ${entry.amount.toLocaleString()} INFT selesai dicairkan ke wallet aktif.`;
+    const msg = `Unbonding 14 hari (${entry.amount.toLocaleString()} INFC) selesai dicairkan.`;
     pushToast('success', msg);
     return { ok: true, message: msg };
   };
@@ -579,14 +520,13 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
   const claimAllRewards = (): ActionResult<number> => {
     const total = Number(state.validators.reduce((s, v) => s + v.pendingReward, 0).toFixed(4));
     if (total <= 0) {
-      const msg = 'Belum ada reward staking untuk diklaim.';
+      const msg = 'Belum ada reward untuk diklaim.';
       pushToast('error', msg);
       return { ok: false, message: msg, data: 0 };
     }
     const nextHeight = state.blockHeight + 1;
     const nowIso = new Date().toISOString();
     const txHash = deriveTxHash(`claim:${nextHeight}:${activeWallet.address}:${total}:${nowIso}`);
-
     setState((prev) => ({
       ...prev,
       blockHeight: nextHeight,
@@ -609,46 +549,120 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
           fee: 0.002,
           sha3512Digest: hashPqcSha3512(txHash),
           pqcVerified: true,
-          memo: 'Claim reward staking APY 12.5%',
+          memo: 'Claim Staking Reward (APY 15%)',
         },
         ...prev.txs,
       ],
     }));
-
-    const msg = `Reward ${total.toLocaleString()} INFT berhasil diklaim.`;
+    const msg = `Reward ${total.toLocaleString()} INFC diklaim ke ${activeWallet.label}.`;
     pushToast('success', msg);
     return { ok: true, message: msg, data: total };
   };
 
+  const slashValidatorOffline = (validatorAddr: string): ActionResult => {
+    const val = state.validators.find((v) => v.operatorAddress === validatorAddr);
+    if (!val || val.status === 'JAILED') {
+      const msg = 'Validator sudah berstatus JAILED.';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    const slashedAmount = Math.round(val.votingPower * 0.1);
+    const nextHeight = state.blockHeight + 1;
+    const nowIso = new Date().toISOString();
+    const txHash = deriveTxHash(`slash:${nextHeight}:${validatorAddr}:${nowIso}`);
+    setState((prev) => ({
+      ...prev,
+      blockHeight: nextHeight,
+      validators: prev.validators.map((v) =>
+        v.operatorAddress === validatorAddr
+          ? {
+              ...v,
+              status: 'JAILED',
+              votingPower: Math.max(1_000_000, v.votingPower - slashedAmount),
+              uptimePct: Number(Math.max(82.5, v.uptimePct - 4.5).toFixed(2)),
+            }
+          : v
+      ),
+      txs: [
+        {
+          txHash,
+          blockNumber: nextHeight,
+          timestamp: nowIso,
+          type: 'SLASH_EVIDENCE',
+          from: 'x/evidence',
+          to: validatorAddr,
+          amount: slashedAmount,
+          fee: 0,
+          sha3512Digest: hashPqcSha3512(txHash),
+          pqcVerified: true,
+          memo: `Slashing validator offline: ${val.moniker} (-10% VP -> JAILED)`,
+        },
+        ...prev.txs,
+      ],
+    }));
+    const msg = `x/evidence: ${val.moniker} offline → JAILED, voting power berkurang ${slashedAmount.toLocaleString()} INFC.`;
+    pushToast('error', msg);
+    return { ok: true, message: msg };
+  };
+
+  const unjailValidator = (validatorAddr: string): ActionResult => {
+    const val = state.validators.find((v) => v.operatorAddress === validatorAddr);
+    if (!val || val.status === 'BONDED') {
+      return { ok: false, message: 'Validator sudah BONDED.' };
+    }
+    setState((prev) => ({
+      ...prev,
+      validators: prev.validators.map((v) =>
+        v.operatorAddress === validatorAddr
+          ? { ...v, status: 'BONDED', uptimePct: 99.85 }
+          : v
+      ),
+    }));
+    const msg = `${val.moniker} dipulihkan ke status BONDED.`;
+    pushToast('success', msg);
+    return { ok: true, message: msg };
+  };
+
   const createProposal = (title: string, description: string): ActionResult<GovProposal> => {
+    const depositCost = 1000;
     if (!title.trim() || !description.trim()) {
       const msg = 'Judul dan deskripsi proposal wajib diisi.';
       pushToast('error', msg);
       return { ok: false, message: msg };
     }
+    if (activeWallet.balance < depositCost) {
+      const msg = 'Dibutuhkan deposit 1,000 INFC untuk membuat proposal.';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
     const nextHeight = state.blockHeight + 1;
     const nowIso = new Date().toISOString();
-    const propId =
-      state.governance.reduce((maxId, p) => Math.max(maxId, p.id), 0) + 1;
-
+    const propId = state.governance.reduce((m, p) => Math.max(m, p.id), 0) + 1;
+    const totalVp = state.validators.reduce((s, v) => s + v.votingPower, 0);
+    const quorumRequired = Math.round(totalVp * 0.4); // Quorum 40%
     const proposal: GovProposal = {
       id: propId,
       title: title.trim(),
       description: description.trim(),
       proposer: activeWallet.address,
+      depositInfc: depositCost,
       yesVotes: 0,
       noVotes: 0,
       abstainVotes: 0,
-      quorumRequired: 12_000,
+      vetoVotes: 0,
+      quorumRequired,
       status: 'VOTING_PERIOD',
       createdAt: nowIso,
     };
-
     const txHash = deriveTxHash(`gov-prop:${propId}:${nowIso}`);
-
     setState((prev) => ({
       ...prev,
       blockHeight: nextHeight,
+      wallets: prev.wallets.map((w) =>
+        w.address === activeWallet.address
+          ? { ...w, balance: Number((w.balance - depositCost).toFixed(4)) }
+          : w
+      ),
       governance: [proposal, ...prev.governance],
       txs: [
         {
@@ -657,63 +671,63 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
           timestamp: nowIso,
           type: 'GOV_PROPOSAL',
           from: activeWallet.address,
-          to: `x/governance:#${propId}`,
-          amount: 0,
+          to: `x/gov:#${propId}`,
+          amount: depositCost,
           fee: 0.008,
           sha3512Digest: hashPqcSha3512(txHash),
           pqcVerified: true,
-          memo: `Proposal #${propId}: ${proposal.title}`,
+          memo: `Buat Proposal #${propId} (Deposit 1,000 INFC)`,
         },
         ...prev.txs,
       ],
     }));
-
-    const msg = `Proposal #${propId} berhasil diajukan.`;
+    const msg = `Proposal #${propId} dibuat (Deposit 1,000 INFC, Quorum 40%).`;
     pushToast('success', msg);
     return { ok: true, message: msg, data: proposal };
   };
 
-  const voteProposal = (proposalId: number, option: 'yes' | 'no' | 'abstain'): ActionResult => {
+  const voteProposal = (
+    proposalId: number,
+    option: 'yes' | 'no' | 'abstain' | 'veto'
+  ): ActionResult => {
     const target = state.governance.find((p) => p.id === proposalId);
-    if (!target) {
-      return { ok: false, message: 'Proposal tidak ditemukan.' };
-    }
-    if (target.status !== 'VOTING_PERIOD') {
-      const msg = `Proposal #${proposalId} sudah berstatus ${target.status}.`;
+    if (!target || target.status !== 'VOTING_PERIOD') {
+      const msg = 'Proposal tidak ditemukan atau voting sudah selesai.';
       pushToast('error', msg);
       return { ok: false, message: msg };
     }
-
     const stakedPower = state.validators.reduce((s, v) => s + v.stakedByUser, 0);
-    const voteWeight = Math.max(2_500, Math.round(stakedPower + activeWallet.balance * 0.02));
-    const nextHeight = state.blockHeight + 1;
-    const nowIso = new Date().toISOString();
-    const txHash = deriveTxHash(`gov-vote:${proposalId}:${option}:${nowIso}`);
-
+    const voteWeight = Math.max(25_000_000, Math.round(stakedPower * 1000 + activeWallet.balance));
     const nextYes = target.yesVotes + (option === 'yes' ? voteWeight : 0);
     const nextNo = target.noVotes + (option === 'no' ? voteWeight : 0);
     const nextAbstain = target.abstainVotes + (option === 'abstain' ? voteWeight : 0);
-    const totalAfterVote = nextYes + nextNo + nextAbstain;
-    const finalStatus: GovProposal['status'] =
-      totalAfterVote >= target.quorumRequired
-        ? nextYes > nextNo
-          ? 'EXECUTED'
-          : 'REJECTED'
-        : 'VOTING_PERIOD';
+    const nextVeto = target.vetoVotes + (option === 'veto' ? voteWeight : 0);
+    const total = nextYes + nextNo + nextAbstain + nextVeto;
 
+    let finalStatus: GovProposal['status'] = 'VOTING_PERIOD';
+    if (total >= target.quorumRequired) {
+      if (nextVeto / total >= 0.334 || nextNo >= nextYes) finalStatus = 'REJECTED';
+      else finalStatus = 'EXECUTED';
+    }
+
+    const nextHeight = state.blockHeight + 1;
+    const nowIso = new Date().toISOString();
+    const txHash = deriveTxHash(`gov-vote:${proposalId}:${option}:${nowIso}`);
     setState((prev) => ({
       ...prev,
       blockHeight: nextHeight,
-      governance: prev.governance.map((p) => {
-        if (p.id !== proposalId) return p;
-        return {
-          ...p,
-          yesVotes: nextYes,
-          noVotes: nextNo,
-          abstainVotes: nextAbstain,
-          status: finalStatus,
-        };
-      }),
+      governance: prev.governance.map((p) =>
+        p.id === proposalId
+          ? {
+              ...p,
+              yesVotes: nextYes,
+              noVotes: nextNo,
+              abstainVotes: nextAbstain,
+              vetoVotes: nextVeto,
+              status: finalStatus,
+            }
+          : p
+      ),
       txs: [
         {
           txHash,
@@ -721,46 +735,41 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
           timestamp: nowIso,
           type: 'GOV_VOTE',
           from: activeWallet.address,
-          to: `x/governance:#${proposalId}`,
+          to: `x/gov:#${proposalId}`,
           amount: voteWeight,
           fee: 0.003,
           sha3512Digest: hashPqcSha3512(txHash),
           pqcVerified: true,
-          memo: `Vote ${option.toUpperCase()} (${voteWeight.toLocaleString()} power)`,
+          memo: `Vote ${option.toUpperCase()} di Proposal #${proposalId}`,
         },
         ...prev.txs,
       ],
     }));
-
     const msg =
       finalStatus === 'EXECUTED'
-        ? `Vote ${option.toUpperCase()} tercatat! Quorum tercapai & Proposal #${proposalId} dieksekusi otomatis.`
-        : `Vote ${option.toUpperCase()} (${voteWeight.toLocaleString()} suara) tercatat untuk Proposal #${proposalId}.`;
+        ? `Quorum 40% tercapai! Proposal #${proposalId} lolos & dieksekusi.`
+        : finalStatus === 'REJECTED'
+        ? `Proposal #${proposalId} ditolak berdasarkan hasil voting.`
+        : `Vote ${option.toUpperCase()} berhasil dicatat.`;
     pushToast('success', msg);
     return { ok: true, message: msg };
   };
 
-  const bridgeInft = (
+  const bridgeInfc = (
     targetChain: BridgeChain,
     amount: number
   ): ActionResult<BridgeTransfer> => {
-    if (!Number.isFinite(amount) || amount <= 0) {
-      const msg = 'Jumlah bridge harus > 0 INFT.';
-      pushToast('error', msg);
-      return { ok: false, message: msg };
-    }
     const fee = 0.25;
-    if (activeWallet.balance < amount + fee) {
-      const msg = 'Saldo wallet tidak mencukupi untuk bridge IBC + fee 0.25 INFT.';
+    if (!Number.isFinite(amount) || amount <= 0 || activeWallet.balance < amount + fee) {
+      const msg = 'Jumlah bridge tidak valid atau saldo INFC tidak cukup (+0.25 INFC fee).';
       pushToast('error', msg);
       return { ok: false, message: msg };
     }
-
-    const packetId = `ibc-${String(state.bridge.length + 1).padStart(4, '0')}`;
+    const packetId = `ibc-infc-${String(state.bridge.length + 1).padStart(4, '0')}`;
     const nextHeight = state.blockHeight + 1;
     const nowIso = new Date().toISOString();
     const txHash = deriveTxHash(`ibc:${packetId}:${targetChain}:${amount}:${nowIso}`);
-    const digest = hashPqcSha3512(`${packetId}:${activeWallet.address}:${targetChain}:${amount}`);
+    const digest = hashPqcSha3512(`${packetId}:${targetChain}:${amount}`);
 
     const packet: BridgeTransfer = {
       packetId,
@@ -768,7 +777,7 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
       targetChain,
       amount,
       fee,
-      estimatedSeconds: targetChain === 'QuantumNet' ? 4 : targetChain === 'Cosmos Hub' ? 6 : 8,
+      estimatedSeconds: targetChain === 'Cosmos Hub' ? 6 : targetChain === 'Osmosis' ? 8 : 4,
       status: 'Pending',
       progressPct: 25,
       sha3512Digest: digest,
@@ -796,13 +805,12 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
           fee,
           sha3512Digest: digest,
           pqcVerified: true,
-          memo: `Bridge IBC ke ${targetChain} (${packetId})`,
+          memo: `Bridge INFC ke ${targetChain}`,
         },
         ...prev.txs,
       ],
     }));
 
-    // Simulasi relayer progress Pending -> Relaying -> Success
     setTimeout(() => {
       setState((prev) => ({
         ...prev,
@@ -819,54 +827,41 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
           b.packetId === packetId ? { ...b, status: 'Success', progressPct: 100 } : b
         ),
       }));
-      pushToast('success', `Paket IBC ${packetId} ke ${targetChain} berstatus Success!`);
+      pushToast('success', `Bridge IBC ${packetId} ke ${targetChain} selesai (Success).`);
     }, 2800);
 
-    pushToast('success', `Bridge ${amount.toLocaleString()} INFT ke ${targetChain} dimulai (${packetId}).`);
+    pushToast('success', `Bridge ${amount.toLocaleString()} INFC ke ${targetChain} dimulai.`);
     return { ok: true, message: `Bridge ${packetId} dimulai.`, data: packet };
   };
 
-  const mintNft = (
-    name: string,
-    emoji: string,
-    rarity: NftRarity
-  ): ActionResult<InfinityNft> => {
-    if (!name.trim()) {
-      const msg = 'Nama NFT wajib diisi.';
+  const mintNft = (name: string, emoji: string, rarity: NftRarity): ActionResult<InfinityNft> => {
+    const cost = 25;
+    if (!name.trim() || activeWallet.balance < cost) {
+      const msg = 'Nama NFT wajib diisi & membutuhkan 25 INFC.';
       pushToast('error', msg);
       return { ok: false, message: msg };
     }
-    const mintCost = 25;
-    if (activeWallet.balance < mintCost) {
-      const msg = 'Saldo tidak cukup (biaya mint NFT simulasi 25 INFT).';
-      pushToast('error', msg);
-      return { ok: false, message: msg };
-    }
-
-    const tokenId = `INFT-NFT-${String(state.nft.length + 1).padStart(3, '0')}`;
+    const tokenId = `INFC-NFT-${String(state.nft.length + 1).padStart(3, '0')}`;
     const nextHeight = state.blockHeight + 1;
     const nowIso = new Date().toISOString();
-    const txHash = deriveTxHash(`nft-mint:${tokenId}:${name}:${nowIso}`);
-    const digest = hashPqcSha3512(`${tokenId}:${name}:${rarity}:${activeWallet.address}`);
-
+    const txHash = deriveTxHash(`nft-mint:${tokenId}:${nowIso}`);
     const nftItem: InfinityNft = {
       tokenId,
       name: name.trim(),
-      emoji: emoji || '💠',
+      emoji: emoji || '🛡️',
       rarity,
       owner: activeWallet.address,
       forSale: false,
-      priceInft: rarity === 'Mythic' ? 2000 : rarity === 'Epic' ? 1000 : rarity === 'Rare' ? 400 : 150,
-      sha3512Digest: digest,
+      priceInfc: rarity === 'Mythic' ? 2000 : rarity === 'Epic' ? 1000 : rarity === 'Rare' ? 400 : 150,
+      sha3512Digest: hashPqcSha3512(`${tokenId}:${name}`),
       mintedAt: nowIso,
     };
-
     setState((prev) => ({
       ...prev,
       blockHeight: nextHeight,
       wallets: prev.wallets.map((w) =>
         w.address === activeWallet.address
-          ? { ...w, balance: Number((w.balance - mintCost).toFixed(4)) }
+          ? { ...w, balance: Number((w.balance - cost).toFixed(4)) }
           : w
       ),
       nft: [nftItem, ...prev.nft],
@@ -878,43 +873,35 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
           type: 'NFT_MINT',
           from: activeWallet.address,
           to: tokenId,
-          amount: mintCost,
+          amount: cost,
           fee: 0.005,
-          sha3512Digest: digest,
+          sha3512Digest: hashPqcSha3512(txHash),
           pqcVerified: true,
           memo: `Mint NFT ${nftItem.name} (${rarity})`,
         },
         ...prev.txs,
       ],
     }));
-
-    const msg = `NFT ${nftItem.name} (${tokenId}) berhasil dicetak!`;
+    const msg = `NFT ${nftItem.name} (${tokenId}) berhasil di-mint!`;
     pushToast('success', msg);
     return { ok: true, message: msg, data: nftItem };
   };
 
   const transferNft = (tokenId: string, toAddress: string): ActionResult => {
-    const cleanTo = toAddress.trim();
     const item = state.nft.find((n) => n.tokenId === tokenId);
-    if (!item || item.owner !== activeWallet.address) {
-      const msg = 'Anda bukan pemilik NFT ini.';
-      pushToast('error', msg);
-      return { ok: false, message: msg };
-    }
-    if (!cleanTo || cleanTo === activeWallet.address) {
-      const msg = 'Alamat tujuan tidak valid.';
+    if (!item || item.owner !== activeWallet.address || !toAddress.trim()) {
+      const msg = 'Transfer NFT gagal. Periksa kepemilikan dan tujuan.';
       pushToast('error', msg);
       return { ok: false, message: msg };
     }
     const nextHeight = state.blockHeight + 1;
     const nowIso = new Date().toISOString();
-    const txHash = deriveTxHash(`nft-transfer:${tokenId}:${cleanTo}:${nowIso}`);
-
+    const txHash = deriveTxHash(`nft-transfer:${tokenId}:${nowIso}`);
     setState((prev) => ({
       ...prev,
       blockHeight: nextHeight,
       nft: prev.nft.map((n) =>
-        n.tokenId === tokenId ? { ...n, owner: cleanTo, forSale: false } : n
+        n.tokenId === tokenId ? { ...n, owner: toAddress.trim(), forSale: false } : n
       ),
       txs: [
         {
@@ -923,7 +910,7 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
           timestamp: nowIso,
           type: 'NFT_TRANSFER',
           from: activeWallet.address,
-          to: cleanTo,
+          to: toAddress.trim(),
           amount: 0,
           fee: 0.003,
           sha3512Digest: hashPqcSha3512(txHash),
@@ -933,66 +920,44 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
         ...prev.txs,
       ],
     }));
-
-    const msg = `NFT ${tokenId} ditransfer ke ${cleanTo.slice(0, 18)}...`;
+    const msg = `NFT ${tokenId} berhasil ditransfer.`;
     pushToast('success', msg);
     return { ok: true, message: msg };
   };
 
-  const listNftForSale = (tokenId: string, priceInft: number): ActionResult => {
+  const listNftForSale = (tokenId: string, priceInfc: number): ActionResult => {
     const item = state.nft.find((n) => n.tokenId === tokenId);
-    if (!item || item.owner !== activeWallet.address) {
-      const msg = 'Hanya pemilik yang dapat menjual NFT ini.';
-      pushToast('error', msg);
-      return { ok: false, message: msg };
-    }
-    if (!Number.isFinite(priceInft) || priceInft <= 0) {
-      const msg = 'Harga jual harus > 0 INFT.';
+    if (!item || item.owner !== activeWallet.address || !Number.isFinite(priceInfc) || priceInfc <= 0) {
+      const msg = 'Gagal memasang harga jual NFT.';
       pushToast('error', msg);
       return { ok: false, message: msg };
     }
     setState((prev) => ({
       ...prev,
-      nft: prev.nft.map((n) =>
-        n.tokenId === tokenId ? { ...n, forSale: true, priceInft } : n
-      ),
+      nft: prev.nft.map((n) => (n.tokenId === tokenId ? { ...n, forSale: true, priceInfc } : n)),
     }));
-    const msg = `NFT ${item.name} dipasang di Marketplace seharga ${priceInft.toLocaleString()} INFT.`;
+    const msg = `${item.name} dijual seharga ${priceInfc.toLocaleString()} INFC.`;
     pushToast('success', msg);
     return { ok: true, message: msg };
   };
 
   const buyNft = (tokenId: string): ActionResult => {
     const item = state.nft.find((n) => n.tokenId === tokenId);
-    if (!item || !item.forSale) {
-      return { ok: false, message: 'NFT tidak tersedia untuk dibeli.' };
-    }
-    if (item.owner === activeWallet.address) {
-      const msg = 'Anda sudah memiliki NFT ini.';
+    if (!item || !item.forSale || item.owner === activeWallet.address || activeWallet.balance < item.priceInfc) {
+      const msg = 'Gagal membeli NFT. Periksa saldo INFC atau status jual.';
       pushToast('error', msg);
       return { ok: false, message: msg };
     }
-    if (activeWallet.balance < item.priceInft) {
-      const msg = `Saldo INFT tidak cukup (${activeWallet.balance.toLocaleString()} < ${item.priceInft.toLocaleString()} INFT).`;
-      pushToast('error', msg);
-      return { ok: false, message: msg };
-    }
-
     const nextHeight = state.blockHeight + 1;
     const nowIso = new Date().toISOString();
-    const txHash = deriveTxHash(`nft-buy:${tokenId}:${activeWallet.address}:${nowIso}`);
+    const txHash = deriveTxHash(`nft-buy:${tokenId}:${nowIso}`);
     const seller = item.owner;
-
     setState((prev) => ({
       ...prev,
       blockHeight: nextHeight,
       wallets: prev.wallets.map((w) => {
-        if (w.address === activeWallet.address) {
-          return { ...w, balance: Number((w.balance - item.priceInft).toFixed(4)) };
-        }
-        if (w.address === seller) {
-          return { ...w, balance: Number((w.balance + item.priceInft).toFixed(4)) };
-        }
+        if (w.address === activeWallet.address) return { ...w, balance: Number((w.balance - item.priceInfc).toFixed(4)) };
+        if (w.address === seller) return { ...w, balance: Number((w.balance + item.priceInfc).toFixed(4)) };
         return w;
       }),
       nft: prev.nft.map((n) =>
@@ -1006,17 +971,16 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
           type: 'NFT_BUY',
           from: activeWallet.address,
           to: seller,
-          amount: item.priceInft,
+          amount: item.priceInfc,
           fee: 0.005,
           sha3512Digest: hashPqcSha3512(txHash),
           pqcVerified: true,
-          memo: `Beli NFT ${item.name} (${tokenId})`,
+          memo: `Beli NFT ${item.name}`,
         },
         ...prev.txs,
       ],
     }));
-
-    const msg = `Berhasil membeli ${item.name} seharga ${item.priceInft.toLocaleString()} INFT!`;
+    const msg = `Berhasil membeli ${item.name} seharga ${item.priceInfc.toLocaleString()} INFC!`;
     pushToast('success', msg);
     return { ok: true, message: msg };
   };
@@ -1034,23 +998,21 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
     }
     const nextHeight = state.blockHeight + 1;
     const nowIso = new Date().toISOString();
-    const id = `dapp-${String(state.dapps.length + 1).padStart(3, '0')}`;
-    const checksum = hashPqcSha3512(`${id}:${input.name}:${nextHeight}:${input.modules.join(',')}`);
+    const id = `dapp-infc-${String(state.dapps.length + 1).padStart(3, '0')}`;
+    const checksum = hashPqcSha3512(`${id}:${input.name}:${nextHeight}`);
     const txHash = deriveTxHash(`deploy:${id}:${nowIso}`);
-
     const dapp: DeployedDApp = {
       id,
       name: input.name.trim(),
       category: input.category,
-      description: input.description.trim() || 'Smart contract / dApp simulasi pada Infinity Net v2.0.',
-      modules: input.modules.length > 0 ? input.modules : ['x/infinity'],
+      description: input.description.trim() || 'dApp Layer-1 pada INFINITY CHAIN.',
+      modules: input.modules.length > 0 ? input.modules : ['x/bank'],
       deployer: activeWallet.address,
       checksumSha3512: checksum,
       blockNumber: nextHeight,
       status: 'Running',
       deployedAt: nowIso,
     };
-
     setState((prev) => ({
       ...prev,
       blockHeight: nextHeight,
@@ -1067,13 +1029,12 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
           fee: 0.012,
           sha3512Digest: checksum,
           pqcVerified: true,
-          memo: `Deploy dApp: ${dapp.name}`,
+          memo: `Deploy dApp ${dapp.name} di infinity-chain-1`,
         },
         ...prev.txs,
       ],
     }));
-
-    const msg = `dApp "${dapp.name}" berstatus Running di Block #${nextHeight}.`;
+    const msg = `dApp "${dapp.name}" Running di Block #${nextHeight}.`;
     pushToast('success', msg);
     return { ok: true, message: msg, data: dapp };
   };
@@ -1092,75 +1053,73 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
     const log = detectAnomalyAi({
       txHash,
       amount: simulateSpike ? 7_500_000 : 12_400,
-      fee: simulateSpike ? 0.0001 : 0.0055,
+      fee: simulateSpike ? 0.0001 : 0.005,
       txPerMinute: simulateSpike ? 56 : 5,
     });
-    setState((prev) => ({
-      ...prev,
-      anomalyLogs: [log, ...prev.anomalyLogs],
-    }));
+    setState((prev) => ({ ...prev, anomalyLogs: [log, ...prev.anomalyLogs] }));
     pushToast(
       log.severity === 'NOMINAL' ? 'success' : 'error',
-      `AI Scan selesai: Skor Anomali ${log.score}/100 (${log.severity})`
+      `Scan AI selesai: Skor ${log.score}/100 (${log.severity})`
     );
     return log;
   };
 
-  const exportStateJson = (): string => JSON.stringify(state, null, 2);
+  const exportStateJson = () => JSON.stringify(state, null, 2);
 
   const importStateJson = (jsonText: string): ActionResult => {
     try {
-      const parsed = JSON.parse(jsonText) as InfinityNetProjectState;
-      if (!parsed || typeof parsed.blockHeight !== 'number' || !Array.isArray(parsed.wallets)) {
-        const msg = 'Format JSON state Infinity Net tidak valid.';
+      const parsed = JSON.parse(jsonText) as InfinityChainState;
+      if (!parsed || parsed.chainId !== 'infinity-chain-1' || !Array.isArray(parsed.validators)) {
+        const msg = 'Format JSON INFINITY CHAIN tidak valid.';
         pushToast('error', msg);
         return { ok: false, message: msg };
       }
       setState(parsed);
-      const msg = 'State Infinity Net berhasil diimpor ke localStorage.';
+      const msg = 'State INFINITY CHAIN berhasil diimpor.';
       pushToast('success', msg);
       return { ok: true, message: msg };
     } catch {
-      const msg = 'Gagal mem-parsing JSON. Periksa format file.';
+      const msg = 'Gagal mem-parsing file JSON.';
       pushToast('error', msg);
       return { ok: false, message: msg };
     }
   };
 
-  const resetDevnet = () => {
-    const fresh = createInitialV2State();
+  const resetChain = () => {
+    const fresh = createInitialChainState();
     setState(fresh);
     try {
-      window.localStorage.setItem(STORAGE_KEY_V2, JSON.stringify(fresh));
+      window.localStorage.setItem(STORAGE_KEY_CHAIN, JSON.stringify(fresh));
     } catch {
       // ignore
     }
-    pushToast('success', 'Devnet direset ke kondisi awal INFINITY NET v2.0.');
+    pushToast('success', 'INFINITY CHAIN direset ke state Genesis awal.');
   };
 
   return (
-    <DevnetContext.Provider
+    <ChainContext.Provider
       value={{
         state,
         hydrated,
         activeWallet,
         toasts,
         dismissToast,
-        pushToast,
         setActiveWallet,
         renameActiveWallet,
         setTheme,
         advanceBlock,
         mintFaucet,
-        burnInft,
-        transferInft,
-        stakeInft,
-        unstakeInft,
+        burnInfc,
+        transferInfc,
+        delegateInfc,
+        undelegateInfc,
         completeUnbonding,
         claimAllRewards,
+        slashValidatorOffline,
+        unjailValidator,
         createProposal,
         voteProposal,
-        bridgeInft,
+        bridgeInfc,
         mintNft,
         transferNft,
         listNftForSale,
@@ -1170,18 +1129,16 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
         runAnomalyScan,
         exportStateJson,
         importStateJson,
-        resetDevnet,
+        resetChain,
       }}
     >
       {children}
-    </DevnetContext.Provider>
+    </ChainContext.Provider>
   );
 }
 
-export function useDevnet(): DevnetContextValue {
-  const ctx = useContext(DevnetContext);
-  if (!ctx) {
-    throw new Error('useDevnet must be used within DevnetProvider');
-  }
+export function useDevnet(): ChainContextValue {
+  const ctx = useContext(ChainContext);
+  if (!ctx) throw new Error('useDevnet must be used inside DevnetProvider');
   return ctx;
 }

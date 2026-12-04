@@ -24,10 +24,10 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'INFINITY NET v2.0 ULTIMATE by KOSASIH',
+  title: HEADER_TITLE,
   description: HEADER_TITLE,
   openGraph: {
-    title: 'INFINITY NET v2.0 ULTIMATE by KOSASIH',
+    title: HEADER_TITLE,
     description: HEADER_TITLE,
   },
 };

@@ -1,0 +1,75 @@
+{
+  "genesis_time": "2026-01-01T00:00:00Z",
+  "chain_id": "infinity-chain-1",
+  "initial_height": "1",
+  "consensus_params": {
+    "block": {
+      "max_bytes": "22020096",
+      "max_gas": "100000000",
+      "time_iota_ms": "1000"
+    },
+    "evidence": {
+      "max_age_num_blocks": "100000",
+      "max_age_duration": "1209600000000000",
+      "max_bytes": "1048576"
+    },
+    "validator": {
+      "pub_key_types": ["ed25519", "ml-dsa-65-sim", "slh-dsa-sim", "ml-kem-1024-sim", "ml-dsa-44-sim"]
+    }
+  },
+  "app_state": {
+    "bank": {
+      "denom_metadata": [
+        {
+          "description": "Native Layer-1 Coin of INFINITY CHAIN by KOSASIH (SIMULASI DEVNET)",
+          "base": "uinfc",
+          "display": "INFC",
+          "name": "Infinity Chain Coin",
+          "symbol": "INFC"
+        }
+      ],
+      "max_supply": "1000000000",
+      "balances": [
+        { "address": "infc1devnet_user_alpha", "coins": [{ "denom": "INFC", "amount": "125000" }] },
+        { "address": "infc1kosasih_treasury", "coins": [{ "denom": "INFC", "amount": "249000000" }] },
+        { "address": "infc1sentinel_node_ops", "coins": [{ "denom": "INFC", "amount": "1500000" }] }
+      ]
+    },
+    "staking": {
+      "params": {
+        "unbonding_time": "1209600s",
+        "max_validators": 100,
+        "bond_denom": "INFC",
+        "simulated_apy": "0.15"
+      },
+      "validators": [
+        { "moniker": "KOSASIH Genesis", "tokens": "52000000", "commission": "0.05", "pqc_sim": "ML-DSA-65 (Simulasi)" },
+        { "moniker": "Sentinel Prime", "tokens": "44500000", "commission": "0.05", "pqc_sim": "ML-DSA-65 (Simulasi)" },
+        { "moniker": "Quantum Guard", "tokens": "39000000", "commission": "0.05", "pqc_sim": "SLH-DSA (Simulasi)" },
+        { "moniker": "Infinity Node", "tokens": "34200000", "commission": "0.05", "pqc_sim": "ML-KEM-1024 (Simulasi)" },
+        { "moniker": "Cosmos Pioneer", "tokens": "28000000", "commission": "0.05", "pqc_sim": "ML-DSA-44 (Simulasi)" }
+      ]
+    },
+    "gov": {
+      "deposit_params": {
+        "min_deposit": [{ "denom": "INFC", "amount": "1000" }]
+      },
+      "tally_params": {
+        "quorum": "0.400000000000000000",
+        "threshold": "0.500000000000000000",
+        "veto_threshold": "0.334000000000000000"
+      }
+    },
+    "quantum": {
+      "algorithm": "SHA3-512 (Simulasi PQC - Bukan PQC Asli)",
+      "shield_enabled": true
+    },
+    "ai": {
+      "oracle_enabled": true,
+      "anomaly_threshold": 70
+    },
+    "evidence": {
+      "slash_fraction_downtime": "0.100000000000000000"
+    }
+  }
+}
