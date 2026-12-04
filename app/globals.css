@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --font-display: var(--font-jakarta), system-ui, sans-serif;
@@ -6,20 +7,49 @@
   --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
 }
 
-@layer base {
-  html {
-    background-color: #0b1120;
-    color: #f8fafc;
-  }
+:root {
+  --bg-canvas: #f8fafc;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f1f5f9;
+  --border-hairline: #e2e8f0;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --accent-primary: #0284c7;
+}
 
+.dark {
+  --bg-canvas: #060b16;
+  --bg-surface: #0c1426;
+  --bg-subtle: #111c33;
+  --border-hairline: #1e293b;
+  --text-primary: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+  --accent-primary: #38bdf8;
+}
+
+.dark.theme-midnight {
+  --bg-canvas: #040711;
+  --bg-surface: #0a1022;
+  --bg-subtle: #121b38;
+  --border-hairline: #1f2b4d;
+  --accent-primary: #22d3ee;
+}
+
+@layer base {
+  html,
   body {
     font-family: var(--font-sans);
-    background-color: #0b1120;
-    color: #f8fafc;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
     -webkit-font-smoothing: antialiased;
   }
 
-  h1, h2, h3, h4 {
+  h1,
+  h2,
+  h3,
+  h4 {
     font-family: var(--font-display);
   }
 }

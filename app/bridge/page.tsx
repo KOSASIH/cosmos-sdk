@@ -1,0 +1,147 @@
+'use client';
+
+import React, { useState } from 'react';
+import type { BridgeChain } from '@/lib/infinity_engine';
+import { useDevnet } from '@/lib/devnet-store';
+
+const CHAINS: Array<{ name: BridgeChain; channel: string; eta: string }> = [
+  { name: 'QuantumNet', channel: 'channel-0 · quantumnet-core-4', eta: '~4 detik (simulasi)' },
+  { name: 'Cosmos Hub', channel: 'channel-1 · cosmoshub-testnet', eta: '~6 detik (simulasi)' },
+  { name: 'Osmosis', channel: 'channel-2 · osmo-test-5', eta: '~8 detik (simulasi)' },
+];
+
+export default function BridgePage() {
+  const { state, activeWallet, bridgeInft } = useDevnet();
+  const [targetChain, setTargetChain] = useState<BridgeChain>('QuantumNet');
+  const [amountInput, setAmountInput] = useState('250');
+
+  const selectedInfo = CHAINS.find((c) => c.name === targetChain) ?? CHAINS[0];
+
+  const handleBridge = (e: React.FormEvent) => {
+    e.preventDefault();
+    bridgeInft(targetChain, Number(amountInput) || 0);
+  };
+
+  return (
+    <div className="space-y-8">
+      <div>
+        <p className="text-xs text-[var(--text-muted)]">
+          Modul x/ibc · Inter-Blockchain Communication Simulasi · Pending → Relaying → Success
+        </p>
+        <h2 className="mt-1 text-2xl font-bold tracking-tight">Bridge IBC Lintas-Chain</h2>
+      </div>
+
+      <form
+        onSubmit={handleBridge}
+        className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-5"
+      >
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <label htmlFor="bridge-chain" className="block text-xs font-medium mb-1.5">
+              Chain Tujuan
+            </label>
+            <select
+              id="bridge-chain"
+              value={targetChain}
+              onChange={(e) => setTargetChain(e.target.value as BridgeChain)}
+              className="w-full rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] px-3.5 py-2.5 text-sm focus:outline-none focus:border-sky-500"
+            >
+              {CHAINS.map((c) => (
+                <option key={c.name} value={c.name}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+            <p className="mt-1 text-[11px] font-mono text-[var(--text-muted)]">{selectedInfo.channel}</p>
+          </div>
+
+          <div>
+            <label htmlFor="bridge-amount" className="block text-xs font-medium mb-1.5">
+              Jumlah INFT
+            </label>
+            <input
+              id="bridge-amount"
+              type="number"
+              min="1"
+              step="any"
+              value={amountInput}
+              onChange={(e) => setAmountInput(e.target.value)}
+              className="w-full rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] px-3.5 py-2.5 text-sm font-mono tabular-nums focus:outline-none focus:border-sky-500"
+              required
+            />
+            <p className="mt-1 text-[11px] font-mono tabular-nums text-[var(--text-muted)]">
+              Saldo: {activeWallet.balance.toLocaleString()} INFT
+            </p>
+          </div>
+
+          <div className="rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] p-3.5 flex flex-col justify-center">
+            <span className="text-xs text-[var(--text-muted)]">Estimasi Waktu &amp; Fee Relayer</span>
+            <span className="mt-1 text-sm font-mono font-semibold text-sky-500">
+              {selectedInfo.eta}
+            </span>
+            <span className="text-xs font-mono text-[var(--text-muted)]">Biaya Relayer: 0.25 INFT</span>
+          </div>
+        </div>
+
+        <div className="flex justify-end">
+          <button
+            type="submit"
+            className="px-5 py-2.5 text-xs font-semibold text-slate-950 bg-sky-400 hover:bg-sky-300 rounded-lg transition-colors whitespace-nowrap"
+          >
+            Bridge INFT Sekarang
+          </button>
+        </div>
+      </form>
+
+      {/* Live IBC Transfer Progress */}
+      <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden">
+        <div className="px-5 py-4 border-b border-[var(--border-hairline)]">
+          <h3 className="text-sm font-semibold">Status Transfer IBC ({state.bridge.length})</h3>
+        </div>
+        <div className="divide-y divide-[var(--border-hairline)]">
+          {state.bridge.map((pkt) => (
+            <div key={pkt.packetId} className="p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div>
+                  <span className="font-mono font-semibold">{pkt.packetId}</span>
+                  <span className="mx-2 text-[var(--text-muted)]">·</span>
+                  <span>
+                    infinity-devnet-2 → <strong>{pkt.targetChain}</strong>
+                  </span>
+                </div>
+                <div className="flex items-center gap-3 font-mono tabular-nums">
+                  <span>{pkt.amount.toLocaleString()} INFT</span>
+                  <span
+                    className={`font-semibold ${
+                      pkt.status === 'Success'
+                        ? 'text-emerald-500'
+                        : pkt.status === 'Relaying'
+                        ? 'text-sky-500'
+                        : 'text-amber-500'
+                    }`}
+                  >
+                    {pkt.status}
+                  </span>
+                </div>
+              </div>
+
+              <div className="h-2 rounded-full bg-[var(--bg-subtle)] overflow-hidden">
+                <div
+                  className={`h-full transition-all duration-500 ${
+                    pkt.status === 'Success' ? 'bg-emerald-500' : 'bg-sky-500'
+                  }`}
+                  style={{ width: `${pkt.progressPct}%` }}
+                />
+              </div>
+
+              <div className="flex flex-wrap justify-between text-[11px] font-mono text-[var(--text-muted)]">
+                <span>Tahapan: Pending → Relaying → Success</span>
+                <span>SHA3-512: {pkt.sha3512Digest.slice(0, 20)}...</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}

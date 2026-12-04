@@ -3,6 +3,7 @@ import { DM_Sans, JetBrains_Mono, Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
 import { DevnetProvider } from '@/lib/devnet-store';
 import { AppShell } from '@/components/AppShell';
+import { HEADER_TITLE } from '@/lib/infinity_engine';
 
 const jakarta = Plus_Jakarta_Sans({
   subsets: ['latin'],
@@ -23,12 +24,11 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'INFINITY NET v1.0 by KOSASIH',
-  description: 'INFINITY NET v1.0 by KOSASIH - Powered by Cosmos SDK + QuantumNet-Core (SIMULASI DEVNET)',
+  title: 'INFINITY NET v2.0 ULTIMATE by KOSASIH',
+  description: HEADER_TITLE,
   openGraph: {
-    title: 'INFINITY NET v1.0 by KOSASIH',
-    description:
-      'INFINITY NET v1.0 by KOSASIH - Powered by Cosmos SDK + QuantumNet-Core (SIMULASI DEVNET)',
+    title: 'INFINITY NET v2.0 ULTIMATE by KOSASIH',
+    description: HEADER_TITLE,
   },
 };
 
@@ -36,9 +36,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html
       lang="id"
-      className={`${jakarta.variable} ${dmSans.variable} ${jetbrainsMono.variable}`}
+      className={`dark ${jakarta.variable} ${dmSans.variable} ${jetbrainsMono.variable}`}
     >
-      <body className="min-h-screen bg-[#0B1120] text-slate-100">
+      <body className="min-h-screen">
         <DevnetProvider>
           <AppShell>{children}</AppShell>
         </DevnetProvider>
