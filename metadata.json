@@ -1,0 +1,5 @@
+{
+  "name": "Cosmos SDK",
+  "description": "Cosmos SDK gRPC-Gateway REST API and Swagger UI running on Node.js/Express.",
+  "requestFramePermissions": []
+}

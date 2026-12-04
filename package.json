@@ -1,0 +1,21 @@
+{
+  "name": "cosmos-sdk",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Cosmos SDK gRPC-Gateway REST API and Swagger UI running on Node.js/Express",
+  "scripts": {
+    "dev": "tsx server.ts",
+    "build": "tsc",
+    "lint": "tsc --noEmit",
+    "start": "node server.ts"
+  },
+  "dependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.11",
+    "express": "^5.3.0",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  },
+  "devDependencies": {}
+}
