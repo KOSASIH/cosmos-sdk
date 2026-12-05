@@ -25,15 +25,6 @@ const BRIDGE_ENDPOINTS: EndpointMeta[] = [
     rateFromInfc: 1,
   },
   {
-    id: 'Pi Network',
-    label: 'Pi Network (Pi)',
-    symbol: 'Pi',
-    channel: 'pi-mainnet-bridge · Stellar Relay',
-    etaSec: 4,
-    feeInfc: 0.5,
-    rateFromInfc: 1.25,
-  },
-  {
     id: 'USDT (Tether)',
     label: 'USDT (Tether)',
     symbol: 'USDT',
@@ -110,7 +101,7 @@ const BRIDGE_ENDPOINTS: EndpointMeta[] = [
 export default function BridgePage() {
   const { state, activeWallet, executeBridge } = useDevnet();
   const [fromEndpoint, setFromEndpoint] = useState<string>('INFC');
-  const [toEndpoint, setToEndpoint] = useState<string>('Pi Network');
+  const [toEndpoint, setToEndpoint] = useState<string>('USDT (Tether)');
   const [amountInput, setAmountInput] = useState('1000');
   const [lastSuccessMsg, setLastSuccessMsg] = useState<string | null>(null);
 
@@ -125,9 +116,10 @@ export default function BridgePage() {
 
   const getBalanceForEndpoint = (id: string): string => {
     if (id === 'INFC') return `${activeWallet.balance.toLocaleString()} INFC`;
-    if (id === 'Pi Network') return `${activeWallet.piBalance.toLocaleString()} Pi`;
     if (id === 'USDT (Tether)') return `${activeWallet.usdtBalance.toLocaleString()} USDT`;
     if (id === 'ETH (Ethereum)') return `${activeWallet.ethBalance.toLocaleString()} ETH`;
+    if (id === 'Solana') return `${activeWallet.solBalance.toLocaleString()} SOL`;
+    if (id === 'Bitcoin') return `${activeWallet.btcBalance.toLocaleString()} BTC`;
     return 'Simulated Relayer Pool';
   };
 
@@ -171,25 +163,19 @@ export default function BridgePage() {
     <div className="space-y-8">
       <div>
         <p className="text-xs text-[var(--text-muted)]">
-          Real Cross-Chain Bridge (x/ibc) · INFC ↔ Pi Network · INFC ↔ USDT · INFC ↔ ETH
+          Real Cross-Chain Bridge (x/ibc) · INFC ↔ USDT · INFC ↔ ETH · SOL · BTC · IBC
         </p>
         <h1 className="mt-1 text-2xl font-bold tracking-tight">
-          Cross-Chain Bridge (INFC ↔ Pi / USDT / ETH)
+          Cross-Chain Bridge (INFC ↔ USDT / ETH / SOL / BTC)
         </h1>
       </div>
 
-      {/* Saldo Wallet Multi-Chain */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* Saldo Wallet Multi-Chain (INFC Standalone) */}
+      <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
         <div className="rounded-xl border border-sky-500/30 bg-[var(--bg-surface)] p-4">
           <p className="text-xs text-[var(--text-muted)]">INFINITY CHAIN (INFC)</p>
           <p className="mt-1.5 text-xl font-mono tabular-nums font-bold text-sky-500">
             {activeWallet.balance.toLocaleString()} INFC
-          </p>
-        </div>
-        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
-          <p className="text-xs text-[var(--text-muted)]">Pi Network (Pi)</p>
-          <p className="mt-1.5 text-xl font-mono tabular-nums font-bold text-amber-400">
-            {activeWallet.piBalance.toLocaleString()} Pi
           </p>
         </div>
         <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
@@ -204,6 +190,18 @@ export default function BridgePage() {
             {activeWallet.ethBalance.toLocaleString()} ETH
           </p>
         </div>
+        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
+          <p className="text-xs text-[var(--text-muted)]">Solana (SOL)</p>
+          <p className="mt-1.5 text-xl font-mono tabular-nums font-bold text-indigo-400">
+            {activeWallet.solBalance.toLocaleString()} SOL
+          </p>
+        </div>
+        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
+          <p className="text-xs text-[var(--text-muted)]">Bitcoin (BTC)</p>
+          <p className="mt-1.5 text-xl font-mono tabular-nums font-bold text-amber-400">
+            {activeWallet.btcBalance.toLocaleString()} BTC
+          </p>
+        </div>
       </section>
 
       {/* Form Bridge */}
@@ -215,7 +213,6 @@ export default function BridgePage() {
           <h2 className="text-sm font-semibold">Transfer Lintas Jaringan</h2>
           <div className="flex flex-wrap gap-2">
             {[
-              ['INFC', 'Pi Network', 'INFC ↔ Pi'],
               ['INFC', 'USDT (Tether)', 'INFC ↔ USDT'],
               ['INFC', 'ETH (Ethereum)', 'INFC ↔ ETH'],
             ].map(([a, b, label]) => (

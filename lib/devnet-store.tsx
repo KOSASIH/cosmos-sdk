@@ -115,7 +115,6 @@ interface ChainContextValue {
 const ChainContext = createContext<ChainContextValue | null>(null);
 
 const BRIDGE_META: Record<string, { fee: number; eta: number }> = {
-  'Pi Network': { fee: 0.5, eta: 4 },
   'USDT (Tether)': { fee: 0.8, eta: 6 },
   'ETH (Ethereum)': { fee: 1.5, eta: 12 },
   Ethereum: { fee: 1.5, eta: 12 },
@@ -180,16 +179,29 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
               parsed.connectedProvider === undefined
                 ? fallback.connectedProvider
                 : parsed.connectedProvider,
-            wallets: (parsed.wallets ?? fallback.wallets).map((w) => ({
-              ...w,
-              cosmosAddress: w.cosmosAddress ?? deriveCosmosAddress(w.address),
-              inftBalance: typeof w.inftBalance === 'number' ? w.inftBalance : 8_500,
-              atomBalance: typeof w.atomBalance === 'number' ? w.atomBalance : 420,
-              osmoBalance: typeof w.osmoBalance === 'number' ? w.osmoBalance : 1_850,
-              piBalance: typeof w.piBalance === 'number' ? w.piBalance : 2_500,
-              usdtBalance: typeof w.usdtBalance === 'number' ? w.usdtBalance : 10_000,
-              ethBalance: typeof w.ethBalance === 'number' ? w.ethBalance : 5.5,
-            })),
+            wallets: (parsed.wallets ?? fallback.wallets).map((w) => {
+              const { piBalance: _removedPi, ...rest } = w as WalletAccount & { piBalance?: number };
+              void _removedPi;
+              return {
+                ...rest,
+                cosmosAddress: w.cosmosAddress ?? deriveCosmosAddress(w.address),
+                inftBalance: typeof w.inftBalance === 'number' ? w.inftBalance : 8_500,
+                atomBalance: typeof w.atomBalance === 'number' ? w.atomBalance : 420,
+                osmoBalance: typeof w.osmoBalance === 'number' ? w.osmoBalance : 1_850,
+                usdtBalance: typeof w.usdtBalance === 'number' ? w.usdtBalance : 10_000,
+                ethBalance: typeof w.ethBalance === 'number' ? w.ethBalance : 5.5,
+                solBalance: typeof w.solBalance === 'number' ? w.solBalance : 14.5,
+                btcBalance: typeof w.btcBalance === 'number' ? w.btcBalance : 0.125,
+              };
+            }),
+            bridge: Array.isArray(parsed.bridge)
+              ? parsed.bridge.filter(
+                  (b) =>
+                    !String(b.targetChain ?? '').includes('Pi') &&
+                    !String(b.fromChain ?? '').includes('Pi') &&
+                    String(b.asset ?? '') !== 'Pi'
+                )
+              : fallback.bridge,
             governance: mergedGov,
             launchpadProjects: hasV2Launchpad
               ? parsed.launchpadProjects!
@@ -644,9 +656,10 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
           inftBalance: 0,
           atomBalance: 0,
           osmoBalance: 0,
-          piBalance: 0,
           usdtBalance: 0,
           ethBalance: 0,
+          solBalance: 0,
+          btcBalance: 0,
         });
       }
       const nextBurned = Number((prev.burnedSupply + autoBurnInfc).toFixed(4));
@@ -1066,12 +1079,6 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
         pushToast('error', msg);
         return { ok: false, message: msg };
       }
-    } else if (fromEndpoint === 'Pi Network') {
-      if (activeWallet.piBalance < amount || activeWallet.balance < fee) {
-        const msg = `Saldo Pi Network atau fee ${fee} INFC kurang.`;
-        pushToast('error', msg);
-        return { ok: false, message: msg };
-      }
     } else if (fromEndpoint === 'USDT (Tether)') {
       if (activeWallet.usdtBalance < amount || activeWallet.balance < fee) {
         const msg = `Saldo USDT atau fee ${fee} INFC kurang.`;
@@ -1081,6 +1088,18 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
     } else if (fromEndpoint === 'ETH (Ethereum)') {
       if (activeWallet.ethBalance < amount || activeWallet.balance < fee) {
         const msg = `Saldo ETH atau fee ${fee} INFC kurang.`;
+        pushToast('error', msg);
+        return { ok: false, message: msg };
+      }
+    } else if (fromEndpoint === 'Solana') {
+      if (activeWallet.solBalance < amount || activeWallet.balance < fee) {
+        const msg = `Saldo SOL atau fee ${fee} INFC kurang.`;
+        pushToast('error', msg);
+        return { ok: false, message: msg };
+      }
+    } else if (fromEndpoint === 'Bitcoin') {
+      if (activeWallet.btcBalance < amount || activeWallet.balance < fee) {
+        const msg = `Saldo BTC atau fee ${fee} INFC kurang.`;
         pushToast('error', msg);
         return { ok: false, message: msg };
       }
@@ -1094,19 +1113,23 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
 
     const convertedReceived =
       fromEndpoint === 'INFC'
-        ? toEndpoint === 'Pi Network'
-          ? Number((amount * 1.25).toFixed(4))
-          : toEndpoint === 'USDT (Tether)'
+        ? toEndpoint === 'USDT (Tether)'
           ? Number((amount * 1.342).toFixed(2))
           : toEndpoint === 'ETH (Ethereum)'
           ? Number((amount * 0.00045).toFixed(6))
+          : toEndpoint === 'Solana'
+          ? Number((amount * 0.0085).toFixed(4))
+          : toEndpoint === 'Bitcoin'
+          ? Number((amount * 0.000014).toFixed(6))
           : amount
-        : fromEndpoint === 'Pi Network'
-        ? Number((amount / 1.25).toFixed(4))
         : fromEndpoint === 'USDT (Tether)'
         ? Number((amount / 1.342).toFixed(4))
         : fromEndpoint === 'ETH (Ethereum)'
         ? Number((amount / 0.00045).toFixed(4))
+        : fromEndpoint === 'Solana'
+        ? Number((amount / 0.0085).toFixed(4))
+        : fromEndpoint === 'Bitcoin'
+        ? Number((amount / 0.000014).toFixed(4))
         : amount;
 
     const packet: BridgeTransfer = {
@@ -1131,28 +1154,32 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
       wallets: prev.wallets.map((w) => {
         if (w.address !== activeWallet.address) return w;
         let balance = w.balance - fee;
-        let piBalance = w.piBalance;
         let usdtBalance = w.usdtBalance;
         let ethBalance = w.ethBalance;
+        let solBalance = w.solBalance;
+        let btcBalance = w.btcBalance;
 
         if (fromEndpoint === 'INFC') {
           balance -= amount;
-          if (toEndpoint === 'Pi Network') piBalance += convertedReceived;
           if (toEndpoint === 'USDT (Tether)') usdtBalance += convertedReceived;
           if (toEndpoint === 'ETH (Ethereum)') ethBalance += convertedReceived;
+          if (toEndpoint === 'Solana') solBalance += convertedReceived;
+          if (toEndpoint === 'Bitcoin') btcBalance += convertedReceived;
         } else {
-          if (fromEndpoint === 'Pi Network') piBalance -= amount;
           if (fromEndpoint === 'USDT (Tether)') usdtBalance -= amount;
           if (fromEndpoint === 'ETH (Ethereum)') ethBalance -= amount;
+          if (fromEndpoint === 'Solana') solBalance -= amount;
+          if (fromEndpoint === 'Bitcoin') btcBalance -= amount;
           if (toEndpoint === 'INFC') balance += convertedReceived;
         }
 
         return {
           ...w,
           balance: Number(Math.max(0, balance).toFixed(6)),
-          piBalance: Number(Math.max(0, piBalance).toFixed(4)),
           usdtBalance: Number(Math.max(0, usdtBalance).toFixed(2)),
           ethBalance: Number(Math.max(0, ethBalance).toFixed(6)),
+          solBalance: Number(Math.max(0, solBalance).toFixed(4)),
+          btcBalance: Number(Math.max(0, btcBalance).toFixed(6)),
         };
       }),
       bridge: [packet, ...prev.bridge],

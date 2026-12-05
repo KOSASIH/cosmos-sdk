@@ -17,7 +17,7 @@ const CHAIN_MODULES = [
   { name: 'x/gov', desc: 'DAO Super Governance · Proposal #1 PASSED · #2 & #3 VOTING' },
   { name: 'x/quantum', desc: 'PQC Shield · SHA3-512 Digest per Tx & Visualisasi PQC' },
   { name: 'x/ai', desc: 'AI Super Command · AI Trading Bot · Health 98/100' },
-  { name: 'x/ibc', desc: 'Real Bridge · INFC ↔ Pi, USDT, ETH, Cosmos & IBC' },
+  { name: 'x/ibc', desc: 'Real Bridge · INFC ↔ USDT, ETH, SOL, BTC, Cosmos & IBC' },
   { name: 'x/nft', desc: 'NFT Marketplace & Infinity Metaverse 5x5 Land' },
   { name: 'x/evidence', desc: 'Slashing Simulasi · Validator Offline → JAILED (-10% VP)' },
 ];
@@ -210,7 +210,7 @@ export default function DashboardPage() {
             )
           </p>
           <h1 className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight">
-            Dashboard INFINITY CHAIN v3.1
+            Dashboard INFINITY CHAIN v3.2 · INFC Standalone
           </h1>
         </div>
 
@@ -246,6 +246,40 @@ export default function DashboardPage() {
           >
             Validators ({bondedCount}/5)
           </Link>
+        </div>
+      </section>
+
+      {/* Top Balances Wallet Aktif: INFC, USDT, ETH, SOL, BTC */}
+      <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+        <div className="rounded-xl border border-sky-500/30 bg-[var(--bg-surface)] p-4">
+          <p className="text-[11px] text-[var(--text-muted)]">INFINITY CHAIN (INFC)</p>
+          <p className="mt-1 text-lg font-mono tabular-nums font-bold text-sky-500">
+            {activeWallet.balance.toLocaleString()} INFC
+          </p>
+        </div>
+        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
+          <p className="text-[11px] text-[var(--text-muted)]">USDT (Tether)</p>
+          <p className="mt-1 text-lg font-mono tabular-nums font-bold text-emerald-500">
+            {activeWallet.usdtBalance.toLocaleString()} USDT
+          </p>
+        </div>
+        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
+          <p className="text-[11px] text-[var(--text-muted)]">ETH (Ethereum)</p>
+          <p className="mt-1 text-lg font-mono tabular-nums font-bold">
+            {activeWallet.ethBalance.toLocaleString()} ETH
+          </p>
+        </div>
+        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
+          <p className="text-[11px] text-[var(--text-muted)]">Solana (SOL)</p>
+          <p className="mt-1 text-lg font-mono tabular-nums font-bold text-indigo-400">
+            {activeWallet.solBalance.toLocaleString()} SOL
+          </p>
+        </div>
+        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
+          <p className="text-[11px] text-[var(--text-muted)]">Bitcoin (BTC)</p>
+          <p className="mt-1 text-lg font-mono tabular-nums font-bold text-amber-400">
+            {activeWallet.btcBalance.toLocaleString()} BTC
+          </p>
         </div>
       </section>
 

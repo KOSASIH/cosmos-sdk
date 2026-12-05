@@ -24,9 +24,10 @@ export interface WalletAccount {
   inftBalance: number;
   atomBalance: number;
   osmoBalance: number;
-  piBalance: number;
   usdtBalance: number;
   ethBalance: number;
+  solBalance: number;
+  btcBalance: number;
 }
 
 export interface ValidatorNode {
@@ -129,7 +130,6 @@ export interface GovProposal {
 }
 
 export type BridgeChain =
-  | 'Pi Network'
   | 'USDT (Tether)'
   | 'ETH (Ethereum)'
   | 'Ethereum'
@@ -885,9 +885,10 @@ export function createInitialChainState(): InfinityChainState {
         inftBalance: 8_500,
         atomBalance: 420,
         osmoBalance: 1_850,
-        piBalance: 2_500,
         usdtBalance: 10_000,
         ethBalance: 5.5,
+        solBalance: 14.5,
+        btcBalance: 0.125,
       },
       {
         address: 'infc1kosasih_treasury',
@@ -898,9 +899,10 @@ export function createInitialChainState(): InfinityChainState {
         inftBalance: 500_000,
         atomBalance: 25_000,
         osmoBalance: 90_000,
-        piBalance: 120_000,
         usdtBalance: 1_500_000,
         ethBalance: 450,
+        solBalance: 1_200,
+        btcBalance: 8.5,
       },
       {
         address: 'infc1sentinel_node_ops',
@@ -911,9 +913,10 @@ export function createInitialChainState(): InfinityChainState {
         inftBalance: 45_000,
         atomBalance: 3_200,
         osmoBalance: 14_000,
-        piBalance: 8_500,
         usdtBalance: 55_000,
         ethBalance: 18,
+        solBalance: 65,
+        btcBalance: 0.85,
       },
     ],
     validators,

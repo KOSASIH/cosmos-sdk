@@ -69,7 +69,7 @@ const NAV_ITEMS = [
     href: '/bridge',
     matchPaths: ['/bridge'],
     label: 'Bridge IBC',
-    desc: 'INFC ↔ Pi, USDT, ETH, Cosmos & IBC',
+    desc: 'INFC ↔ USDT, ETH, SOL, BTC, Cosmos & IBC',
     icon: Globe2,
   },
   {
@@ -221,7 +221,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           onClick={() => setMobileOpen(false)}
           className="text-sm font-bold tracking-tight whitespace-nowrap shrink-0"
         >
-          INFINITY CHAIN <span className="text-sky-500 font-mono text-xs">v3.1</span>
+          INFINITY CHAIN <span className="text-sky-500 font-mono text-xs">v3.2</span>
         </Link>
         <button
           type="button"
@@ -523,7 +523,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div className="px-5 pt-3 pb-3 border-b border-[var(--border-hairline)] flex items-center justify-between gap-3">
               <div>
                 <div className="w-10 h-1 rounded-full bg-[var(--border-hairline)] mb-2" />
-                <h2 className="text-sm font-bold">Semua Menu INFINITY CHAIN v3.1</h2>
+                <h2 className="text-sm font-bold">Semua Menu INFINITY CHAIN v3.2</h2>
                 <p className="text-[11px] text-[var(--text-muted)]">
                   Pilih halaman untuk berpindah modul Layer-1
                 </p>
@@ -657,22 +657,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <p className="font-mono text-[11px] break-all text-[var(--text-muted)]">
                 Layer-1: {activeWallet.address}
               </p>
-              <div className="pt-2 border-t border-[var(--border-hairline)] grid grid-cols-4 gap-2 font-mono tabular-nums text-[11px]">
+              <div className="pt-2 border-t border-[var(--border-hairline)] grid grid-cols-5 gap-2 font-mono tabular-nums text-[11px]">
                 <div>
                   <span className="text-[var(--text-muted)] block">INFC</span>
-                  <span className="font-semibold">{activeWallet.balance.toLocaleString()}</span>
+                  <span className="font-semibold text-sky-500">{activeWallet.balance.toLocaleString()}</span>
                 </div>
                 <div>
-                  <span className="text-[var(--text-muted)] block">INFT</span>
-                  <span className="font-semibold">{activeWallet.inftBalance.toLocaleString()}</span>
+                  <span className="text-[var(--text-muted)] block">USDT</span>
+                  <span className="font-semibold text-emerald-500">{activeWallet.usdtBalance.toLocaleString()}</span>
                 </div>
                 <div>
-                  <span className="text-[var(--text-muted)] block">ATOM</span>
-                  <span className="font-semibold">{activeWallet.atomBalance.toLocaleString()}</span>
+                  <span className="text-[var(--text-muted)] block">ETH</span>
+                  <span className="font-semibold">{activeWallet.ethBalance.toLocaleString()}</span>
                 </div>
                 <div>
-                  <span className="text-[var(--text-muted)] block">OSMO</span>
-                  <span className="font-semibold">{activeWallet.osmoBalance.toLocaleString()}</span>
+                  <span className="text-[var(--text-muted)] block">SOL</span>
+                  <span className="font-semibold">{activeWallet.solBalance.toLocaleString()}</span>
+                </div>
+                <div>
+                  <span className="text-[var(--text-muted)] block">BTC</span>
+                  <span className="font-semibold">{activeWallet.btcBalance.toLocaleString()}</span>
                 </div>
               </div>
             </div>
