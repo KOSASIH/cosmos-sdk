@@ -12,16 +12,21 @@ import {
   type InfinityChainState,
   type InfinityNft,
   type LaunchpadProject,
+  type MetaverseLand,
   type NftRarity,
   type SocialPost,
   type SwapRecord,
+  type TradingBotState,
+  type TradingBotTrade,
   type TxRecord,
   type WalletAccount,
   type WalletProviderName,
   MAX_SUPPLY,
   STORAGE_KEY_CHAIN,
+  createDefaultAiBot,
   createDefaultGovernance,
   createDefaultLaunchpadProjects,
+  createDefaultMetaverseGrid,
   createDefaultSocialPosts,
   createInitialCandles,
   createInitialChainState,
@@ -96,6 +101,10 @@ interface ChainContextValue {
   addCommentPost: (postId: string, text: string) => ActionResult;
   toggleFollowValidator: (validatorAddr: string) => void;
   runAnomalyScan: (simulateSpike?: boolean, count?: number) => AnomalyLog[];
+  toggleBotRunning: () => void;
+  updateBotConfig: (buyBelowUsd: number, sellAboveUsd: number, tradeSizeInfc: number) => void;
+  executeBotAction: (forcedPriceUsd?: number) => ActionResult<TradingBotTrade>;
+  claimMetaverseLand: (landId: string) => ActionResult<MetaverseLand>;
   exportStateJson: () => string;
   importStateJson: (jsonText: string) => ActionResult;
   resetChain: () => void;
@@ -145,13 +154,19 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
           const hasV2Gov =
             Array.isArray(parsed.governance) &&
             parsed.governance.some((g) => g.title.includes('Naikkan APY Staking jadi 20%'));
+          const hasV3Gov =
+            Array.isArray(parsed.governance) && parsed.governance.some((g) => g.id === 3);
+          const defaultGov = createDefaultGovernance(nowMs);
+          const prop3 = defaultGov.find((g) => g.id === 3);
 
-          const mergedGov = hasV2Gov
-            ? parsed.governance!
-            : [
-                ...createDefaultGovernance(nowMs),
-                ...(parsed.governance ?? []).filter((g) => g.id > 2),
-              ];
+          const mergedGov = !hasV2Gov
+            ? [
+                ...defaultGov,
+                ...(parsed.governance ?? []).filter((g) => g.id > 3),
+              ]
+            : !hasV3Gov && prop3
+            ? [...parsed.governance!, prop3]
+            : parsed.governance!;
 
           setState({
             ...fallback,
@@ -198,6 +213,11 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
             followedValidators: Array.isArray(parsed.followedValidators)
               ? parsed.followedValidators
               : fallback.followedValidators,
+            aiBot: parsed.aiBot ?? createDefaultAiBot(nowMs),
+            metaverseLands:
+              Array.isArray(parsed.metaverseLands) && parsed.metaverseLands.length === 25
+                ? parsed.metaverseLands
+                : createDefaultMetaverseGrid(nowMs),
           });
         }
       }
@@ -250,19 +270,20 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
           timestamp: nowIso,
         };
 
-        // Update 3-second candlestick price tick
+        // Update 3-second candlestick price tick oscillating smoothly around $1.320 - $1.375
         const lastCandle = prev.dexCandles[prev.dexCandles.length - 1] ?? {
           timeLabel: '00:00:00',
-          open: 1.4,
-          high: 1.43,
-          low: 1.38,
-          close: 1.42,
+          open: 1.345,
+          high: 1.351,
+          low: 1.338,
+          close: 1.342,
         };
         const open = lastCandle.close;
-        const step = (Math.random() - 0.47) * 0.045;
-        const close = Number(Math.max(1.05, Math.min(2.2, open + step)).toFixed(4));
-        const high = Number((Math.max(open, close) + Math.random() * 0.018).toFixed(4));
-        const low = Number((Math.min(open, close) - Math.random() * 0.016).toFixed(4));
+        const pull = (1.345 - open) * 0.18;
+        const step = pull + (Math.random() - 0.5) * 0.022;
+        const close = Number(Math.max(1.318, Math.min(1.378, open + step)).toFixed(4));
+        const high = Number((Math.max(open, close) + Math.random() * 0.008).toFixed(4));
+        const low = Number((Math.min(open, close) - Math.random() * 0.007).toFixed(4));
         const nextCandle = {
           timeLabel: new Date().toLocaleTimeString('id-ID', { hour12: false }),
           open,
@@ -270,6 +291,93 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
           low,
           close,
         };
+
+        // Check AI Trading Bot auto-trigger if running
+        let nextAiBot: TradingBotState = prev.aiBot;
+        let extraTxs: TxRecord[] = [];
+        if (prev.aiBot?.running) {
+          const bot = prev.aiBot;
+          const size = bot.tradeSizeInfc;
+          if (close <= bot.buyBelowUsd && bot.usdtReserve >= size * close) {
+            const totalUsd = Number((size * close).toFixed(2));
+            const nextHoldings = Number((bot.botInfcHoldings + size).toFixed(2));
+            const nextAvg =
+              nextHoldings > 0
+                ? Number(((bot.botInfcHoldings * bot.avgEntryUsd + totalUsd) / nextHoldings).toFixed(4))
+                : close;
+            const txHash = deriveTxHash(`aibot-buy:${nextHeight}:${close}:${nowIso}`);
+            const trade: TradingBotTrade = {
+              id: `bot-${Date.now()}-${Math.floor(Math.random() * 999)}`,
+              txHash,
+              side: 'AUTO_BUY',
+              priceUsd: close,
+              amountInfc: size,
+              totalUsd,
+              pnlUsd: 0,
+              reason: `Harga turun <= $${bot.buyBelowUsd.toFixed(3)} ($${close.toFixed(3)})`,
+              timestamp: nowIso,
+            };
+            nextAiBot = {
+              ...bot,
+              usdtReserve: Number((bot.usdtReserve - totalUsd).toFixed(2)),
+              botInfcHoldings: nextHoldings,
+              avgEntryUsd: nextAvg,
+              history: [trade, ...bot.history].slice(0, 40),
+            };
+            extraTxs = [
+              {
+                txHash,
+                blockNumber: nextHeight,
+                timestamp: nowIso,
+                type: 'AI_BOT_BUY',
+                from: 'x/ai:trading_bot',
+                to: prev.activeWalletAddress,
+                amount: size,
+                fee: 0.0025,
+                sha3512Digest: hashPqcSha3512(txHash),
+                pqcVerified: true,
+                memo: `AI Bot Auto-Buy ${size} INFC @ $${close.toFixed(3)}`,
+              },
+            ];
+          } else if (close >= bot.sellAboveUsd && bot.botInfcHoldings >= size) {
+            const totalUsd = Number((size * close).toFixed(2));
+            const pnlUsd = Number(((close - bot.avgEntryUsd) * size).toFixed(2));
+            const txHash = deriveTxHash(`aibot-sell:${nextHeight}:${close}:${nowIso}`);
+            const trade: TradingBotTrade = {
+              id: `bot-${Date.now()}-${Math.floor(Math.random() * 999)}`,
+              txHash,
+              side: 'AUTO_SELL',
+              priceUsd: close,
+              amountInfc: size,
+              totalUsd,
+              pnlUsd,
+              reason: `Harga naik >= $${bot.sellAboveUsd.toFixed(3)} ($${close.toFixed(3)})`,
+              timestamp: nowIso,
+            };
+            nextAiBot = {
+              ...bot,
+              usdtReserve: Number((bot.usdtReserve + totalUsd).toFixed(2)),
+              botInfcHoldings: Number((bot.botInfcHoldings - size).toFixed(2)),
+              realizedPnlUsd: Number((bot.realizedPnlUsd + pnlUsd).toFixed(2)),
+              history: [trade, ...bot.history].slice(0, 40),
+            };
+            extraTxs = [
+              {
+                txHash,
+                blockNumber: nextHeight,
+                timestamp: nowIso,
+                type: 'AI_BOT_SELL',
+                from: prev.activeWalletAddress,
+                to: 'x/ai:trading_bot',
+                amount: size,
+                fee: 0.0025,
+                sha3512Digest: hashPqcSha3512(txHash),
+                pqcVerified: true,
+                memo: `AI Bot Auto-Sell ${size} INFC @ $${close.toFixed(3)} (PnL $${pnlUsd.toFixed(2)})`,
+              },
+            ];
+          }
+        }
 
         return {
           ...prev,
@@ -279,6 +387,8 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
           activeUsersCount: prev.activeUsersCount + (Math.random() > 0.65 ? 1 : 0),
           blocks: [newBlock, ...prev.blocks.slice(0, 24)],
           dexCandles: [...prev.dexCandles.slice(-17), nextCandle],
+          aiBot: nextAiBot,
+          txs: extraTxs.length > 0 ? [...extraTxs, ...prev.txs] : prev.txs,
         };
       });
       if (!silent) {
@@ -1194,11 +1304,17 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
   };
 
   const connectWalletProvider = (provider: WalletProviderName | null) => {
-    setState((prev) => ({ ...prev, connectedProvider: provider }));
+    const treasuryAddr = 'infc1kosasih_treasury';
+    const treasuryWallet = state.wallets.find((w) => w.address === treasuryAddr) ?? activeWallet;
+    setState((prev) => ({
+      ...prev,
+      connectedProvider: provider,
+      activeWalletAddress: provider ? treasuryWallet.address : prev.activeWalletAddress,
+    }));
     if (provider) {
       pushToast(
         'success',
-        `${provider} terhubung (Simulasi): ${activeWallet.cosmosAddress ?? deriveCosmosAddress(activeWallet.address)}`
+        `${provider} terhubung (Simulasi): ${treasuryWallet.cosmosAddress ?? deriveCosmosAddress(treasuryWallet.address)} · ${treasuryWallet.balance.toLocaleString()} INFC`
       );
     } else {
       pushToast('success', 'Koneksi wallet simulasi diputus.');
@@ -1682,6 +1798,244 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
     return generated;
   };
 
+  const toggleBotRunning = () => {
+    const nextRunning = !state.aiBot.running;
+    setState((prev) => ({
+      ...prev,
+      aiBot: { ...prev.aiBot, running: nextRunning },
+    }));
+    pushToast(
+      'success',
+      nextRunning
+        ? 'AI Trading Bot diaktifkan (Auto-Buy & Auto-Sell LIVE).'
+        : 'AI Trading Bot dihentikan sementara.'
+    );
+  };
+
+  const updateBotConfig = (buyBelowUsd: number, sellAboveUsd: number, tradeSizeInfc: number) => {
+    if (
+      !Number.isFinite(buyBelowUsd) ||
+      !Number.isFinite(sellAboveUsd) ||
+      !Number.isFinite(tradeSizeInfc) ||
+      buyBelowUsd <= 0 ||
+      sellAboveUsd <= buyBelowUsd ||
+      tradeSizeInfc <= 0
+    ) {
+      pushToast('error', 'Parameter bot tidak valid (Sell harus > Buy).');
+      return;
+    }
+    setState((prev) => ({
+      ...prev,
+      aiBot: {
+        ...prev.aiBot,
+        buyBelowUsd: Number(buyBelowUsd.toFixed(4)),
+        sellAboveUsd: Number(sellAboveUsd.toFixed(4)),
+        tradeSizeInfc: Math.round(tradeSizeInfc),
+      },
+    }));
+    pushToast(
+      'success',
+      `Strategi Bot disimpan: Buy <= $${buyBelowUsd.toFixed(3)} · Sell >= $${sellAboveUsd.toFixed(3)}`
+    );
+  };
+
+  const executeBotAction = (forcedPriceUsd?: number): ActionResult<TradingBotTrade> => {
+    const currentSpot = state.dexCandles[state.dexCandles.length - 1]?.close ?? 1.342;
+    const price = Number((forcedPriceUsd ?? currentSpot).toFixed(4));
+    const bot = state.aiBot;
+    const size = bot.tradeSizeInfc;
+    const nextHeight = state.blockHeight + 1;
+    const nowIso = new Date().toISOString();
+
+    const syntheticCandle =
+      forcedPriceUsd !== undefined
+        ? {
+            timeLabel: new Date().toLocaleTimeString('id-ID', { hour12: false }),
+            open: currentSpot,
+            high: Number((Math.max(currentSpot, price) + 0.004).toFixed(4)),
+            low: Number((Math.min(currentSpot, price) - 0.004).toFixed(4)),
+            close: price,
+          }
+        : null;
+
+    if (price <= bot.buyBelowUsd) {
+      const totalUsd = Number((size * price).toFixed(2));
+      if (bot.usdtReserve < totalUsd) {
+        const msg = 'Saldo USDT reserve bot tidak mencukupi untuk Auto-Buy.';
+        pushToast('error', msg);
+        return { ok: false, message: msg };
+      }
+      const nextHoldings = Number((bot.botInfcHoldings + size).toFixed(2));
+      const nextAvg =
+        nextHoldings > 0
+          ? Number(((bot.botInfcHoldings * bot.avgEntryUsd + totalUsd) / nextHoldings).toFixed(4))
+          : price;
+      const txHash = deriveTxHash(`aibot-manual-buy:${nextHeight}:${price}:${nowIso}`);
+      const trade: TradingBotTrade = {
+        id: `bot-${Date.now()}`,
+        txHash,
+        side: 'AUTO_BUY',
+        priceUsd: price,
+        amountInfc: size,
+        totalUsd,
+        pnlUsd: 0,
+        reason: `Harga turun <= $${bot.buyBelowUsd.toFixed(3)} ($${price.toFixed(3)})`,
+        timestamp: nowIso,
+      };
+      setState((prev) => ({
+        ...prev,
+        blockHeight: nextHeight,
+        dexCandles: syntheticCandle
+          ? [...prev.dexCandles.slice(-17), syntheticCandle]
+          : prev.dexCandles,
+        aiBot: {
+          ...prev.aiBot,
+          usdtReserve: Number((prev.aiBot.usdtReserve - totalUsd).toFixed(2)),
+          botInfcHoldings: nextHoldings,
+          avgEntryUsd: nextAvg,
+          history: [trade, ...prev.aiBot.history].slice(0, 40),
+        },
+        txs: [
+          {
+            txHash,
+            blockNumber: nextHeight,
+            timestamp: nowIso,
+            type: 'AI_BOT_BUY',
+            from: 'x/ai:trading_bot',
+            to: prev.activeWalletAddress,
+            amount: size,
+            fee: 0.0025,
+            sha3512Digest: hashPqcSha3512(txHash),
+            pqcVerified: true,
+            memo: `AI Bot Auto-Buy ${size} INFC @ $${price.toFixed(3)}`,
+          },
+          ...prev.txs,
+        ],
+      }));
+      const msg = `AI Bot Auto-Buy ${size.toLocaleString()} INFC @ $${price.toFixed(3)} ($${totalUsd.toFixed(2)})`;
+      pushToast('success', msg);
+      return { ok: true, message: msg, data: trade };
+    }
+
+    if (price >= bot.sellAboveUsd) {
+      if (bot.botInfcHoldings < size) {
+        const msg = 'Holdings INFC bot kurang untuk Auto-Sell.';
+        pushToast('error', msg);
+        return { ok: false, message: msg };
+      }
+      const totalUsd = Number((size * price).toFixed(2));
+      const pnlUsd = Number(((price - bot.avgEntryUsd) * size).toFixed(2));
+      const txHash = deriveTxHash(`aibot-manual-sell:${nextHeight}:${price}:${nowIso}`);
+      const trade: TradingBotTrade = {
+        id: `bot-${Date.now()}`,
+        txHash,
+        side: 'AUTO_SELL',
+        priceUsd: price,
+        amountInfc: size,
+        totalUsd,
+        pnlUsd,
+        reason: `Harga naik >= $${bot.sellAboveUsd.toFixed(3)} ($${price.toFixed(3)})`,
+        timestamp: nowIso,
+      };
+      setState((prev) => ({
+        ...prev,
+        blockHeight: nextHeight,
+        dexCandles: syntheticCandle
+          ? [...prev.dexCandles.slice(-17), syntheticCandle]
+          : prev.dexCandles,
+        aiBot: {
+          ...prev.aiBot,
+          usdtReserve: Number((prev.aiBot.usdtReserve + totalUsd).toFixed(2)),
+          botInfcHoldings: Number((prev.aiBot.botInfcHoldings - size).toFixed(2)),
+          realizedPnlUsd: Number((prev.aiBot.realizedPnlUsd + pnlUsd).toFixed(2)),
+          history: [trade, ...prev.aiBot.history].slice(0, 40),
+        },
+        txs: [
+          {
+            txHash,
+            blockNumber: nextHeight,
+            timestamp: nowIso,
+            type: 'AI_BOT_SELL',
+            from: prev.activeWalletAddress,
+            to: 'x/ai:trading_bot',
+            amount: size,
+            fee: 0.0025,
+            sha3512Digest: hashPqcSha3512(txHash),
+            pqcVerified: true,
+            memo: `AI Bot Auto-Sell ${size} INFC @ $${price.toFixed(3)} (PnL $${pnlUsd.toFixed(2)})`,
+          },
+          ...prev.txs,
+        ],
+      }));
+      const msg = `AI Bot Auto-Sell ${size.toLocaleString()} INFC @ $${price.toFixed(3)} (PnL +$${pnlUsd.toFixed(2)})`;
+      pushToast('success', msg);
+      return { ok: true, message: msg, data: trade };
+    }
+
+    const msg = `Harga $${price.toFixed(3)} di zona netral ($${bot.buyBelowUsd.toFixed(3)} – $${bot.sellAboveUsd.toFixed(3)}).`;
+    pushToast('error', msg);
+    return { ok: false, message: msg };
+  };
+
+  const claimMetaverseLand = (landId: string): ActionResult<MetaverseLand> => {
+    const land = state.metaverseLands.find((l) => l.id === landId);
+    if (!land) {
+      const msg = 'Plot tanah tidak ditemukan.';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    if (land.ownerAddress !== null) {
+      const msg = `Plot ${land.coord} sudah dimiliki oleh ${land.ownerLabel}.`;
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    if (activeWallet.balance < land.priceInfc) {
+      const msg = `Saldo INFC kurang. Dibutuhkan ${land.priceInfc.toLocaleString()} INFC untuk klaim ${land.coord}.`;
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+
+    const nextHeight = state.blockHeight + 1;
+    const nowIso = new Date().toISOString();
+    const txHash = deriveTxHash(`metaverse:${land.coord}:${activeWallet.address}:${nowIso}`);
+    const claimedLand: MetaverseLand = {
+      ...land,
+      ownerAddress: activeWallet.address,
+      ownerLabel: activeWallet.label,
+      claimedAt: nowIso,
+    };
+
+    setState((prev) => ({
+      ...prev,
+      blockHeight: nextHeight,
+      wallets: prev.wallets.map((w) =>
+        w.address === activeWallet.address
+          ? { ...w, balance: Number((w.balance - land.priceInfc).toFixed(4)) }
+          : w
+      ),
+      metaverseLands: prev.metaverseLands.map((l) => (l.id === landId ? claimedLand : l)),
+      txs: [
+        {
+          txHash,
+          blockNumber: nextHeight,
+          timestamp: nowIso,
+          type: 'METAVERSE_CLAIM',
+          from: activeWallet.address,
+          to: `metaverse://${land.coord}`,
+          amount: land.priceInfc,
+          fee: 0.004,
+          sha3512Digest: hashPqcSha3512(txHash),
+          pqcVerified: true,
+          memo: `Klaim Land ${land.coord} (${land.district}) seharga ${land.priceInfc} INFC`,
+        },
+        ...prev.txs,
+      ],
+    }));
+    const msg = `Berhasil klaim Land ${land.coord} (${land.district}) seharga ${land.priceInfc.toLocaleString()} INFC!`;
+    pushToast('success', msg);
+    return { ok: true, message: msg, data: claimedLand };
+  };
+
   const exportStateJson = () => JSON.stringify(state, null, 2);
 
   const importStateJson = (jsonText: string): ActionResult => {
@@ -1757,6 +2111,10 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
         addCommentPost,
         toggleFollowValidator,
         runAnomalyScan,
+        toggleBotRunning,
+        updateBotConfig,
+        executeBotAction,
+        claimMetaverseLand,
         exportStateJson,
         importStateJson,
         resetChain,

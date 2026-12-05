@@ -80,7 +80,10 @@ export type TxType =
   | 'LAUNCHPAD_INVEST'
   | 'LAUNCHPAD_CLAIM'
   | 'GAME_REWARD'
-  | 'SOCIAL_POST';
+  | 'SOCIAL_POST'
+  | 'AI_BOT_BUY'
+  | 'AI_BOT_SELL'
+  | 'METAVERSE_CLAIM';
 
 export interface TxRecord {
   txHash: string;
@@ -240,6 +243,42 @@ export interface SocialPost {
   timestamp: string;
 }
 
+export interface TradingBotTrade {
+  id: string;
+  txHash: string;
+  side: 'AUTO_BUY' | 'AUTO_SELL';
+  priceUsd: number;
+  amountInfc: number;
+  totalUsd: number;
+  pnlUsd: number;
+  reason: string;
+  timestamp: string;
+}
+
+export interface TradingBotState {
+  running: boolean;
+  buyBelowUsd: number;
+  sellAboveUsd: number;
+  tradeSizeInfc: number;
+  usdtReserve: number;
+  botInfcHoldings: number;
+  avgEntryUsd: number;
+  realizedPnlUsd: number;
+  history: TradingBotTrade[];
+}
+
+export interface MetaverseLand {
+  id: string;
+  coord: string;
+  row: number;
+  col: number;
+  district: string;
+  priceInfc: number;
+  ownerAddress: string | null;
+  ownerLabel: string | null;
+  claimedAt: string | null;
+}
+
 export interface InfinityChainState {
   chainId: string;
   chainName: string;
@@ -273,6 +312,8 @@ export interface InfinityChainState {
   game: GameState;
   socialPosts: SocialPost[];
   followedValidators: string[];
+  aiBot: TradingBotState;
+  metaverseLands: MetaverseLand[];
 }
 
 export function hashPqcSha3512(data: string, domain = 'INFINITY-CHAIN-1-SHA3-512'): string {
@@ -472,15 +513,17 @@ export function answerAiCommand(query: string, state: InfinityChainState): strin
 }
 
 export function createInitialCandles(nowMs: number): CandlePoint[] {
-  let price = 1.36;
-  return Array.from({ length: 18 }, (_, i) => {
-    const open = Number(price.toFixed(4));
-    const delta = Math.sin(i * 0.7) * 0.028 + ((i % 3 === 0 ? 1 : -0.6) * 0.015);
-    const close = Number(Math.max(1.15, open + delta).toFixed(4));
-    const high = Number((Math.max(open, close) + 0.018).toFixed(4));
-    const low = Number((Math.min(open, close) - 0.016).toFixed(4));
-    price = close;
-    const t = new Date(nowMs - (18 - i) * 3000);
+  const closes = [
+    1.335, 1.341, 1.338, 1.346, 1.352, 1.349, 1.358, 1.362, 1.354, 1.345, 1.334, 1.328, 1.332,
+    1.339, 1.347, 1.351, 1.345, 1.342,
+  ];
+  let prev = 1.332;
+  return closes.map((close, i) => {
+    const open = Number(prev.toFixed(4));
+    const high = Number((Math.max(open, close) + 0.008).toFixed(4));
+    const low = Number((Math.min(open, close) - 0.007).toFixed(4));
+    prev = close;
+    const t = new Date(nowMs - (closes.length - i) * 3000);
     return {
       timeLabel: t.toLocaleTimeString('id-ID', { hour12: false }),
       open,
@@ -576,7 +619,99 @@ export function createDefaultGovernance(nowMs: number): GovProposal[] {
       status: 'VOTING',
       createdAt: new Date(nowMs - 140_000).toISOString(),
     },
+    {
+      id: 3,
+      title: 'Aktifkan AI Trading Bot untuk semua holder',
+      description:
+        'Proposal DAO Super Governance untuk membuka modul AI Trading Bot otomatis (Auto-Buy $1.330 / Auto-Sell $1.360) bagi seluruh holder INFC.',
+      proposer: 'infc1kosasih_treasury',
+      depositInfc: 1000,
+      yesVotes: 41_000_000,
+      noVotes: 9_000_000,
+      abstainVotes: 0,
+      vetoVotes: 0,
+      quorumRequired: 79_080_400,
+      status: 'VOTING',
+      createdAt: new Date(nowMs - 60_000).toISOString(),
+    },
   ];
+}
+
+export function createDefaultMetaverseGrid(nowMs: number): MetaverseLand[] {
+  const districts = [
+    'Genesis Citadel',
+    'Quantum Nexus',
+    'AI Command Zone',
+    'Cosmos Harbor',
+    'Sentinel Ridge',
+  ];
+  const preOwned: Record<string, { address: string; label: string }> = {
+    '0-0': { address: 'infc1kosasih_treasury', label: 'KOSASIH Treasury' },
+    '0-1': { address: 'infc1kosasih_treasury', label: 'KOSASIH Treasury' },
+    '1-1': { address: 'infc1kosasih_treasury', label: 'KOSASIH Treasury' },
+    '2-2': { address: 'infc1kosasih_treasury', label: 'KOSASIH Treasury' },
+    '0-4': { address: 'infc1sentinel_node_ops', label: 'Sentinel Node Ops' },
+    '1-4': { address: 'infc1sentinel_node_ops', label: 'Sentinel Node Ops' },
+    '4-0': { address: 'infcvaloper1quantum_guard', label: 'Quantum Guard' },
+    '4-4': { address: 'infcvaloper1infinity_node', label: 'Infinity Node' },
+  };
+  const cols = ['A', 'B', 'C', 'D', 'E'];
+  const lands: MetaverseLand[] = [];
+  for (let row = 0; row < 5; row++) {
+    for (let col = 0; col < 5; col++) {
+      const key = `${row}-${col}`;
+      const owner = preOwned[key] ?? null;
+      lands.push({
+        id: `land-${key}`,
+        coord: `${cols[col]}${row + 1}`,
+        row,
+        col,
+        district: districts[(row + col) % districts.length],
+        priceInfc: 1000,
+        ownerAddress: owner?.address ?? null,
+        ownerLabel: owner?.label ?? null,
+        claimedAt: owner ? new Date(nowMs - (row + col + 1) * 60_000).toISOString() : null,
+      });
+    }
+  }
+  return lands;
+}
+
+export function createDefaultAiBot(nowMs: number): TradingBotState {
+  return {
+    running: true,
+    buyBelowUsd: 1.33,
+    sellAboveUsd: 1.36,
+    tradeSizeInfc: 500,
+    usdtReserve: 12_500,
+    botInfcHoldings: 1_500,
+    avgEntryUsd: 1.328,
+    realizedPnlUsd: 46.5,
+    history: [
+      {
+        id: 'bot-seed-1',
+        txHash: deriveTxHash('bot-seed-buy-1'),
+        side: 'AUTO_BUY',
+        priceUsd: 1.328,
+        amountInfc: 500,
+        totalUsd: 664.0,
+        pnlUsd: 0,
+        reason: 'Harga turun <= $1.330 ($1.328)',
+        timestamp: new Date(nowMs - 240_000).toISOString(),
+      },
+      {
+        id: 'bot-seed-2',
+        txHash: deriveTxHash('bot-seed-sell-2'),
+        side: 'AUTO_SELL',
+        priceUsd: 1.362,
+        amountInfc: 500,
+        totalUsd: 681.0,
+        pnlUsd: 17.0,
+        reason: 'Harga naik >= $1.360 ($1.362)',
+        timestamp: new Date(nowMs - 110_000).toISOString(),
+      },
+    ],
+  };
 }
 
 export function createDefaultSocialPosts(nowMs: number): SocialPost[] {
@@ -719,7 +854,7 @@ export function createInitialChainState(): InfinityChainState {
     circulatingSupply: 250_625_000,
     burnedSupply: 0,
     activeWalletAddress: 'infc1devnet_user_alpha',
-    connectedProvider: 'Keplr',
+    connectedProvider: null,
     wallets: [
       {
         address: 'infc1devnet_user_alpha',
@@ -924,5 +1059,7 @@ export function createInitialChainState(): InfinityChainState {
     },
     socialPosts: createDefaultSocialPosts(now),
     followedValidators: ['infcvaloper1kosasih_genesis'],
+    aiBot: createDefaultAiBot(now),
+    metaverseLands: createDefaultMetaverseGrid(now),
   };
 }

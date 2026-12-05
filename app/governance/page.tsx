@@ -21,9 +21,9 @@ export default function GovernancePage() {
     <div className="space-y-8">
       <div>
         <p className="text-xs text-[var(--text-muted)]">
-          Governance v2 (x/gov) · Deposit Proposal 1,000 INFC · Quorum 40% · Live Voting
+          DAO Super Governance (x/gov) · Deposit Proposal 1,000 INFC · Quorum 40% · Live Voting
         </p>
-        <h1 className="mt-1 text-2xl font-bold tracking-tight">Governance v2 (x/gov)</h1>
+        <h1 className="mt-1 text-2xl font-bold tracking-tight">DAO Super Governance (x/gov)</h1>
       </div>
 
       {/* Form Buat Proposal Baru */}

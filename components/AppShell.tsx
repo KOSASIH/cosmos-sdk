@@ -14,6 +14,7 @@ import {
   Globe2,
   Image as ImageIcon,
   LayoutDashboard,
+  Map,
   Menu,
   MessageSquare,
   Repeat,
@@ -22,6 +23,7 @@ import {
   Search,
   Settings,
   ShieldCheck,
+  TrendingUp,
   Vote,
   Wallet,
   X,
@@ -111,6 +113,20 @@ const NAV_ITEMS = [
     label: 'Deploy dApp',
     desc: 'Deploy smart contract ke Layer-1',
     icon: Rocket,
+  },
+  {
+    href: '/ai-bot',
+    matchPaths: ['/ai-bot'],
+    label: 'AI Trading Bot',
+    desc: 'Auto-Buy $1.330, Auto-Sell $1.360 & PnL',
+    icon: TrendingUp,
+  },
+  {
+    href: '/metaverse',
+    matchPaths: ['/metaverse'],
+    label: 'Infinity Metaverse',
+    desc: 'Peta virtual 5x5 & klaim Land 1,000 INFC',
+    icon: Map,
   },
   {
     href: '/ai-command-center',
@@ -205,7 +221,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           onClick={() => setMobileOpen(false)}
           className="text-sm font-bold tracking-tight whitespace-nowrap shrink-0"
         >
-          INFINITY CHAIN <span className="text-sky-500 font-mono text-xs">v2.0</span>
+          INFINITY CHAIN <span className="text-sky-500 font-mono text-xs">v3.0</span>
         </Link>
         <button
           type="button"
@@ -393,9 +409,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Wallet className="w-3.5 h-3.5 text-sky-500 shrink-0" />
               {state.connectedProvider ? (
                 <span className="font-mono tabular-nums">
-                  <span className="hidden sm:inline">{state.connectedProvider} · </span>
+                  <span className="hidden lg:inline">{state.connectedProvider} · </span>
                   {cosmosAddr.slice(0, 10)}...
-                  <span className="hidden md:inline text-sky-500">
+                  <span className="hidden sm:inline text-sky-500">
                     {' '}
                     · {activeWallet.balance.toLocaleString()} INFC
                   </span>
@@ -507,7 +523,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div className="px-5 pt-3 pb-3 border-b border-[var(--border-hairline)] flex items-center justify-between gap-3">
               <div>
                 <div className="w-10 h-1 rounded-full bg-[var(--border-hairline)] mb-2" />
-                <h2 className="text-sm font-bold">Semua Menu INFINITY CHAIN v2.0 GOD MODE</h2>
+                <h2 className="text-sm font-bold">Semua Menu INFINITY CHAIN v3.0 FINAL BOSS</h2>
                 <p className="text-[11px] text-[var(--text-muted)]">
                   Pilih halaman untuk berpindah modul Layer-1
                 </p>

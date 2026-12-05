@@ -9,11 +9,11 @@ import { PerformanceCharts, StakingDistributionChart } from '@/components/Perfor
 const CHAIN_MODULES = [
   { name: 'x/bank', desc: 'Token INFC · Supply 1M · Mint, Transfer, Burn, Balance' },
   { name: 'x/staking', desc: '5 PQC Validators · APY 15% · Unbonding 14 Hari' },
-  { name: 'x/gov', desc: 'Governance v2 · Proposal #1 PASSED · Proposal #2 VOTING' },
+  { name: 'x/gov', desc: 'DAO Super Governance · Proposal #1 PASSED · #2 & #3 VOTING' },
   { name: 'x/quantum', desc: 'PQC Shield · SHA3-512 Digest per Tx & Visualisasi PQC' },
-  { name: 'x/ai', desc: 'AI Super Command · Health 98/100 · Quantum-Safe 99/100' },
+  { name: 'x/ai', desc: 'AI Super Command · AI Trading Bot · Health 98/100' },
   { name: 'x/ibc', desc: 'Super Bridge · ETH, SOL, BTC, BNB, Cosmos & Osmosis' },
-  { name: 'x/nft', desc: 'NFT Marketplace · Buy/Sell, Filter Rarity & Floor Price' },
+  { name: 'x/nft', desc: 'NFT Marketplace & Infinity Metaverse 5x5 Land' },
   { name: 'x/evidence', desc: 'Slashing Simulasi · Validator Offline → JAILED (-10% VP)' },
 ];
 
@@ -65,6 +65,85 @@ export default function DashboardPage() {
     },
   ].sort((a, b) => b.amount - a.amount);
 
+  const kosasihWallet = state.wallets.find((w) => w.address === 'infc1kosasih_treasury');
+  const sentinelWallet = state.wallets.find((w) => w.address === 'infc1sentinel_node_ops');
+  const alphaWallet = state.wallets.find((w) => w.address === 'infc1devnet_user_alpha');
+
+  const topHolders = [
+    {
+      name: 'KOSASIH (Treasury Genesis)',
+      address: kosasihWallet?.cosmosAddress ?? 'cosmos1kosasih_treasury',
+      role: 'Founder & Sovereign Reserve',
+      balance: kosasihWallet?.balance ?? 249_000_000,
+      isFounder: true,
+    },
+    {
+      name: 'Cosmos Ecosystem Liquidity Vault',
+      address: 'cosmos1ecosys_liquidity_vault',
+      role: 'DEX & IBC Pool Reserve',
+      balance: 48_500_000,
+      isFounder: false,
+    },
+    {
+      name: 'Quantum Guard Sovereign Pool',
+      address: 'cosmos1quantum_guard_pool',
+      role: 'Validator Foundation',
+      balance: 24_200_000,
+      isFounder: false,
+    },
+    {
+      name: 'Infinity Staking Reserve',
+      address: 'cosmos1infinity_staking_pool',
+      role: 'Staking Emissions',
+      balance: 18_750_000,
+      isFounder: false,
+    },
+    {
+      name: 'CometBFT Institutional Node',
+      address: 'cosmos1cometbft_inst_01',
+      role: 'Institutional Validator',
+      balance: 12_400_000,
+      isFounder: false,
+    },
+    {
+      name: 'AI Oracle Treasury',
+      address: 'cosmos1ai_oracle_treasury',
+      role: 'AI Trading & Research',
+      balance: 7_850_000,
+      isFounder: false,
+    },
+    {
+      name: 'Metaverse Builders DAO',
+      address: 'cosmos1metaverse_builders',
+      role: 'Virtual World Fund',
+      balance: 4_320_000,
+      isFounder: false,
+    },
+    {
+      name: 'Sentinel Node Ops',
+      address: sentinelWallet?.cosmosAddress ?? 'cosmos1sentinel_node_ops',
+      role: 'Validator Operations',
+      balance: sentinelWallet?.balance ?? 1_500_000,
+      isFounder: false,
+    },
+    {
+      name: 'Quantum Whale #01',
+      address: 'cosmos1qwhale9x7k2m4p8a',
+      role: 'Genesis Whale',
+      balance: 980_000,
+      isFounder: false,
+    },
+    {
+      name: alphaWallet?.label ?? 'Devnet User Alpha',
+      address: alphaWallet?.cosmosAddress ?? 'cosmos1devnet_user_alpha',
+      role: 'Primary Simulator Wallet',
+      balance: alphaWallet?.balance ?? 125_000,
+      isFounder: false,
+    },
+  ]
+    .sort((a, b) => b.balance - a.balance)
+    .slice(0, 10);
+
   return (
     <div className="space-y-8">
       {/* Intro & Primary Actions */}
@@ -79,7 +158,7 @@ export default function DashboardPage() {
             )
           </p>
           <h1 className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight">
-            Dashboard God Mode Ekosistem
+            Dashboard INFINITY CHAIN v3.0 Final Boss
           </h1>
         </div>
 
@@ -92,16 +171,22 @@ export default function DashboardPage() {
             Mint Faucet +10,000 INFC
           </button>
           <Link
+            href="/ai-bot"
+            className="px-4 py-2 text-xs font-medium bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] border border-[var(--border-hairline)] rounded-lg transition-colors whitespace-nowrap"
+          >
+            AI Trading Bot
+          </Link>
+          <Link
+            href="/metaverse"
+            className="px-4 py-2 text-xs font-medium bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] border border-[var(--border-hairline)] rounded-lg transition-colors whitespace-nowrap"
+          >
+            Metaverse 5x5
+          </Link>
+          <Link
             href="/dex"
             className="px-4 py-2 text-xs font-medium bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] border border-[var(--border-hairline)] rounded-lg transition-colors whitespace-nowrap"
           >
             DEX Swap
-          </Link>
-          <Link
-            href="/transfer"
-            className="px-4 py-2 text-xs font-medium bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] border border-[var(--border-hairline)] rounded-lg transition-colors whitespace-nowrap"
-          >
-            Kirim INFC
           </Link>
           <Link
             href="/validators"
@@ -237,6 +322,61 @@ export default function DashboardPage() {
           </div>
         </section>
       </div>
+
+      {/* Leaderboard Global: Top 10 Holder INFC */}
+      <section className="rounded-xl border border-sky-500/30 bg-[var(--bg-surface)] overflow-hidden">
+        <div className="px-5 py-4 border-b border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="text-sm font-semibold">Leaderboard Global — Top 10 Holder INFC</h2>
+            <p className="text-xs text-[var(--text-muted)]">
+              Peringkat pemegang INFC terbesar di Layer-1 {state.chainId} (Rank #1 KOSASIH)
+            </p>
+          </div>
+          <Link href="/transfer" className="text-xs font-medium text-sky-500 hover:underline whitespace-nowrap">
+            Transfer / Faucet INFC
+          </Link>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-[var(--border-hairline)] text-[var(--text-muted)]">
+                <th className="py-3 px-4 font-medium">Rank</th>
+                <th className="py-3 px-4 font-medium">Holder</th>
+                <th className="py-3 px-4 font-medium">Alamat Cosmos</th>
+                <th className="py-3 px-4 font-medium">Kategori</th>
+                <th className="py-3 px-4 font-medium text-right">% Supply</th>
+                <th className="py-3 px-4 font-medium text-right">Saldo INFC</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--border-hairline)]">
+              {topHolders.map((h, idx) => {
+                const sharePct = ((h.balance / MAX_SUPPLY) * 100).toFixed(2);
+                return (
+                  <tr
+                    key={h.address}
+                    className={
+                      h.isFounder
+                        ? 'bg-sky-500/10 hover:bg-sky-500/15'
+                        : 'hover:bg-[var(--bg-subtle)]/40'
+                    }
+                  >
+                    <td className="py-3 px-4 font-mono font-bold text-sky-500">#{idx + 1}</td>
+                    <td className="py-3 px-4 font-semibold">{h.name}</td>
+                    <td className="py-3 px-4 font-mono text-[var(--text-muted)]">{h.address}</td>
+                    <td className="py-3 px-4 text-[var(--text-secondary)]">{h.role}</td>
+                    <td className="py-3 px-4 font-mono tabular-nums text-right text-[var(--text-muted)]">
+                      {sharePct}%
+                    </td>
+                    <td className="py-3 px-4 font-mono tabular-nums text-right font-bold text-emerald-500">
+                      {h.balance.toLocaleString()} INFC
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
 
       {/* Leaderboard Top 5 Delegator */}
       <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden">
