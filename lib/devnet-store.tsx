@@ -3,6 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import {
   type AnomalyLog,
+  type AppLanguage,
   type AppTheme,
   type BridgeChain,
   type BridgeTransfer,
@@ -60,6 +61,9 @@ interface ChainContextValue {
   setActiveWallet: (address: string) => void;
   renameActiveWallet: (newLabel: string) => void;
   setTheme: (theme: AppTheme) => void;
+  setLanguage: (language: AppLanguage) => void;
+  setNotificationsEnabled: (enabled: boolean) => void;
+  updateKosasihProfile: (name: string, bio: string) => ActionResult;
   advanceBlock: (silent?: boolean) => void;
   mintFaucet: (amount?: number) => ActionResult;
   burnInfc: (amount: number) => ActionResult;
@@ -135,8 +139,14 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
+  const notificationsEnabledRef = React.useRef(state.notificationsEnabled);
+  useEffect(() => {
+    notificationsEnabledRef.current = state.notificationsEnabled;
+  }, [state.notificationsEnabled]);
+
   const pushToast = useCallback(
     (kind: 'success' | 'error', message: string) => {
+      if (!notificationsEnabledRef.current && kind === 'success') return;
       const id = `toast-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
       setToasts((prev) => [...prev.slice(-3), { id, kind, message }]);
       setTimeout(() => dismissToast(id), 4000);
@@ -239,6 +249,14 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
                 ? parsed.metaverseLands
                 : createDefaultMetaverseGrid(nowMs),
             burnHistory: Array.isArray(parsed.burnHistory) ? parsed.burnHistory : [],
+            language: parsed.language === 'en' ? 'en' : 'id',
+            notificationsEnabled:
+              typeof parsed.notificationsEnabled === 'boolean'
+                ? parsed.notificationsEnabled
+                : true,
+            kosasihProfile: parsed.kosasihProfile
+              ? { ...fallback.kosasihProfile, ...parsed.kosasihProfile }
+              : fallback.kosasihProfile,
           });
         }
       }
@@ -484,6 +502,47 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
   const setTheme = (theme: AppTheme) => {
     setState((prev) => ({ ...prev, theme }));
     pushToast('success', `Tema tampilan diubah ke ${theme}.`);
+  };
+
+  const setLanguage = (language: AppLanguage) => {
+    setState((prev) => ({ ...prev, language }));
+    pushToast('success', language === 'id' ? 'Bahasa diubah ke Indonesia (ID).' : 'Language switched to English (EN).');
+  };
+
+  const setNotificationsEnabled = (enabled: boolean) => {
+    notificationsEnabledRef.current = enabled;
+    setState((prev) => ({ ...prev, notificationsEnabled: enabled }));
+    const id = `toast-${Date.now()}`;
+    setToasts((prev) => [
+      ...prev.slice(-3),
+      {
+        id,
+        kind: 'success',
+        message: enabled ? 'Notifikasi toast diaktifkan.' : 'Notifikasi toast dinonaktifkan.',
+      },
+    ]);
+    setTimeout(() => dismissToast(id), 3500);
+  };
+
+  const updateKosasihProfile = (name: string, bio: string): ActionResult => {
+    const cleanName = name.trim();
+    const cleanBio = bio.trim();
+    if (!cleanName) {
+      const msg = 'Nama profil tidak boleh kosong.';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    setState((prev) => ({
+      ...prev,
+      kosasihProfile: {
+        ...prev.kosasihProfile,
+        name: cleanName,
+        bio: cleanBio || prev.kosasihProfile.bio,
+      },
+    }));
+    const msg = `Profil "${cleanName}" berhasil disimpan secara instan.`;
+    pushToast('success', msg);
+    return { ok: true, message: msg };
   };
 
   const mintFaucet = (amount = 10_000): ActionResult => {
@@ -994,7 +1053,10 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
       return { ok: false, message: msg };
     }
     const stakedPower = state.validators.reduce((s, v) => s + v.stakedByUser, 0);
-    const voteWeight = Math.max(12_500_000, Math.round(stakedPower * 500 + activeWallet.balance));
+    const voteWeight = Math.max(
+      1_250_000,
+      Math.min(12_000_000, Math.round(stakedPower * 120 + activeWallet.balance * 0.02))
+    );
     const nextYes = target.yesVotes + (option === 'yes' ? voteWeight : 0);
     const nextNo = target.noVotes + (option === 'no' ? voteWeight : 0);
     const nextAbstain = target.abstainVotes + (option === 'abstain' ? voteWeight : 0);
@@ -1002,9 +1064,8 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
     const total = nextYes + nextNo + nextAbstain + nextVeto;
 
     let finalStatus: GovProposal['status'] = target.status;
-    if (total >= target.quorumRequired) {
-      if (nextVeto / total >= 0.334 || nextNo >= nextYes) finalStatus = 'REJECTED';
-      else finalStatus = 'PASSED';
+    if (total >= target.quorumRequired && nextVeto / total >= 0.334) {
+      finalStatus = 'REJECTED';
     }
 
     const nextHeight = state.blockHeight + 1;
@@ -1767,20 +1828,29 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
 
     setState((prev) => ({
       ...prev,
+      wallets: prev.wallets.map((w) =>
+        w.address === activeWallet.address
+          ? { ...w, balance: Number((w.balance + 1).toFixed(4)) }
+          : w
+      ),
       game: {
         ...prev.game,
         clicksTotal: nextTotal,
         clicksTowardsReward: unlockedBatch ? 0 : nextCycle,
         pendingRewardInfc: nextPending,
+        totalClaimedInfc: Number((prev.game.totalClaimedInfc + 1).toFixed(2)),
         energy: Math.max(0, prev.game.energy - 1),
         level: nextLevel,
       },
     }));
 
     if (unlockedBatch) {
-      pushToast('success', '+10 INFC siap diklaim (10 klik mining tercapai)!');
+      pushToast('success', '+1 INFC masuk saldo + bonus +10 INFC siap diklaim!');
     }
-    return { ok: true, message: unlockedBatch ? '+10 INFC unlocked!' : 'Mining click!' };
+    return {
+      ok: true,
+      message: unlockedBatch ? '+1 INFC earned & +10 INFC bonus unlocked!' : '+1 INFC earned!',
+    };
   };
 
   const claimGameReward = (): ActionResult<number> => {
@@ -2266,6 +2336,9 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
         setActiveWallet,
         renameActiveWallet,
         setTheme,
+        setLanguage,
+        setNotificationsEnabled,
+        updateKosasihProfile,
         advanceBlock,
         mintFaucet,
         burnInfc,

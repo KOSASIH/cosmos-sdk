@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import type { AppTheme } from '@/lib/infinity_engine';
+import type { AppLanguage, AppTheme } from '@/lib/infinity_engine';
 import { useDevnet } from '@/lib/devnet-store';
 
 export default function SettingsPage() {
@@ -10,6 +10,8 @@ export default function SettingsPage() {
     activeWallet,
     renameActiveWallet,
     setTheme,
+    setLanguage,
+    setNotificationsEnabled,
     exportStateJson,
     importStateJson,
     resetChain,
@@ -111,6 +113,80 @@ export default function SettingsPage() {
                 {label}
               </button>
             ))}
+          </div>
+        </section>
+      </div>
+
+      {/* Language & Notifications Toggles */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold">Bahasa Antarmuka (Language)</h2>
+            <span className="text-xs font-mono text-sky-500">
+              {state.language === 'id' ? 'Indonesia (ID)' : 'English (EN)'}
+            </span>
+          </div>
+          <p className="text-xs text-[var(--text-muted)]">
+            Pilih preferensi bahasa tampilan yang disimpan di localStorage.
+          </p>
+          <div className="grid grid-cols-2 gap-3">
+            {(
+              [
+                ['id', 'Bahasa Indonesia (ID)'],
+                ['en', 'English (EN)'],
+              ] as Array<[AppLanguage, string]>
+            ).map(([code, label]) => (
+              <button
+                key={code}
+                type="button"
+                onClick={() => setLanguage(code)}
+                className={`px-3 py-2.5 text-xs font-medium rounded-lg border transition-colors ${
+                  state.language === code
+                    ? 'bg-sky-500/15 text-sky-500 border-sky-500/50 font-semibold'
+                    : 'bg-[var(--bg-canvas)] border-[var(--border-hairline)]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold">Notifikasi Aktivitas (Notifications)</h2>
+            <span
+              className={`text-xs font-mono font-semibold ${
+                state.notificationsEnabled ? 'text-emerald-500' : 'text-[var(--text-muted)]'
+              }`}
+            >
+              {state.notificationsEnabled ? 'ON' : 'OFF'}
+            </span>
+          </div>
+          <p className="text-xs text-[var(--text-muted)]">
+            Aktifkan atau matikan popup notifikasi toast untuk transaksi, swap, staking, dan bridge.
+          </p>
+          <div className="flex items-center justify-between rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] px-4 py-3">
+            <span className="text-xs font-medium">
+              {state.notificationsEnabled
+                ? 'Notifikasi Toast Aktif'
+                : 'Notifikasi Toast Dimatikan'}
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={state.notificationsEnabled}
+              onClick={() => setNotificationsEnabled(!state.notificationsEnabled)}
+              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors cursor-pointer ${
+                state.notificationsEnabled ? 'bg-emerald-500' : 'bg-slate-600'
+              }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                  state.notificationsEnabled ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
           </div>
         </section>
       </div>

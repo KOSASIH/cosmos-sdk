@@ -12,8 +12,20 @@ export const DISCLAIMER_TEXT =
   'SIMULASI DEVNET INFINITY CHAIN - Bukan Mainnet, Bukan PQC Asli';
 
 export type AppTheme = 'obsidian' | 'midnight' | 'light';
+export type AppLanguage = 'id' | 'en';
 export type DexToken = 'INFC' | 'INFT' | 'ATOM' | 'OSMO';
 export type WalletProviderName = 'Keplr' | 'Leap' | 'MetaMask';
+
+export interface KosasihProfile {
+  name: string;
+  bio: string;
+  validatorId: string;
+  role: string;
+  trustScore: number;
+  validUntil: string;
+  joinedLabel: string;
+  genesisNftsOwned: number;
+}
 
 export interface WalletAccount {
   address: string;
@@ -303,6 +315,9 @@ export interface InfinityChainState {
   chainName: string;
   nativeCoin: string;
   theme: AppTheme;
+  language: AppLanguage;
+  notificationsEnabled: boolean;
+  kosasihProfile: KosasihProfile;
   blockHeight: number;
   tps: number;
   blockTimeMs: number;
@@ -526,10 +541,14 @@ export function answerAiCommand(query: string, state: InfinityChainState): strin
   if (q.includes('tps') || q.includes('block') || q.includes('finality')) {
     return `Chain ${state.chainId} di Block #${state.blockHeight.toLocaleString()} | TPS ${state.tps.toLocaleString()} (prediksi ${tpsForecast.predictedTps.toLocaleString()} TPS) | Block Time 3 detik | Finality ${state.finalityMs} ms.`;
   }
-  if (q.includes('saldo') || q.includes('infc') || q.includes('wallet')) {
-    return `Wallet ${activeWallet.label} memiliki ${activeWallet.balance.toLocaleString()} INFC, ${activeWallet.inftBalance.toLocaleString()} INFT, ${activeWallet.atomBalance.toLocaleString()} ATOM, ${activeWallet.osmoBalance.toLocaleString()} OSMO.`;
+  if (q.includes('burn') || q.includes('deflasi') || q.includes('whitepaper') || q.includes('supply')) {
+    const afterBurn = Math.max(0, MAX_SUPPLY - state.burnedSupply);
+    return `Burn Engine (INFC Standalone): Total Burned ${state.burnedSupply.toLocaleString()} INFC · Supply After Burn ${afterBurn.toLocaleString()} INFC (0.1% DEX Swap, 0.5% NFT Sale, 0.01 INFC Transfer). Lihat spesifikasi lengkap di halaman Whitepaper v3.3.`;
   }
-  return `AI Super Command (${state.chainId}): Health 98/100 · Quantum-Safe 99/100 · Block #${state.blockHeight.toLocaleString()} · INFC $${latestPrice.toFixed(3)}. Tanyakan prediksi harga 24j, gas optimizer, anomali, validator, atau DEX.`;
+  if (q.includes('saldo') || q.includes('infc') || q.includes('wallet')) {
+    return `Wallet ${activeWallet.label} memiliki ${activeWallet.balance.toLocaleString()} INFC, ${activeWallet.usdtBalance.toLocaleString()} USDT, ${activeWallet.ethBalance.toLocaleString()} ETH, ${activeWallet.solBalance.toLocaleString()} SOL, ${activeWallet.btcBalance.toLocaleString()} BTC.`;
+  }
+  return `AI Super Command (${state.chainId}): Health 98/100 · Quantum-Safe 99/100 · Block #${state.blockHeight.toLocaleString()} · INFC $${latestPrice.toFixed(3)}. Tanyakan prediksi harga 24j, gas optimizer, burn engine, anomali, validator, atau DEX.`;
 }
 
 export function createInitialCandles(nowMs: number): CandlePoint[] {
@@ -867,6 +886,18 @@ export function createInitialChainState(): InfinityChainState {
     chainName: CHAIN_NAME,
     nativeCoin: NATIVE_COIN,
     theme: 'obsidian',
+    language: 'id',
+    notificationsEnabled: true,
+    kosasihProfile: {
+      name: 'KOSASIH',
+      bio: 'Founder & Genesis Architect of INFINITY CHAIN (infinity-chain-1). Building Standalone Quantum-Resistant Layer-1 Infrastructure.',
+      validatorId: 'INFC-VAL-0001',
+      role: 'GENESIS VALIDATOR',
+      trustScore: 98,
+      validUntil: '2030',
+      joinedLabel: 'Genesis (Block #1)',
+      genesisNftsOwned: 42,
+    },
     blockHeight: 4096,
     tps: blocks[0].tps,
     blockTimeMs: 3000,

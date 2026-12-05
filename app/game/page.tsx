@@ -28,7 +28,7 @@ export default function InfinityGamePage() {
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div>
           <p className="text-xs text-[var(--text-muted)]">
-            Infinity GameFi · Click-to-Earn · 10 Klik = Klaim 10 INFC Langsung ke Wallet
+            Infinity GameFi · Click-to-Earn · +1 INFC Setiap Klik + Bonus 10 INFC / 10 Klik
           </p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight">Infinity Game Click-to-Earn</h1>
         </div>
@@ -87,18 +87,19 @@ export default function InfinityGamePage() {
           <div className="space-y-1">
             <h2 className="text-base font-bold">Quantum Mining Core</h2>
             <p className="text-xs text-[var(--text-muted)]">
-              Setiap 10 klik membuka 10 INFC reward yang dapat diklaim ke wallet Anda
+              Klik tombol di bawah untuk langsung menambang +1 INFC ke saldo wallet Anda (plus bonus
+              +10 INFC tiap 10 klik)
             </p>
           </div>
 
           <button
             type="button"
             onClick={mineGameClick}
-            className="w-44 h-44 rounded-full bg-sky-500/15 hover:bg-sky-500/25 active:scale-95 border-2 border-sky-400 flex flex-col items-center justify-center gap-2 transition-all shadow-lg cursor-pointer"
+            className="w-48 h-48 rounded-full bg-sky-500/15 hover:bg-sky-500/25 active:scale-95 border-2 border-sky-400 flex flex-col items-center justify-center gap-2 transition-all shadow-lg cursor-pointer"
           >
             <Pickaxe className="w-10 h-10 text-sky-400" />
-            <span className="text-sm font-bold text-sky-400">KLIK MINING</span>
-            <span className="text-[11px] font-mono text-[var(--text-muted)]">-1 Energy</span>
+            <span className="text-sm font-bold text-sky-400">Click to Earn +1 INFC</span>
+            <span className="text-[11px] font-mono text-emerald-400">+1 INFC / Klik · -1 Energy</span>
           </button>
 
           <div className="w-full max-w-sm space-y-2">

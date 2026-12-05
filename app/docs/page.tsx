@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { CodeViewer } from '@/components/CodeViewer';
+import { DocsAccordion } from '@/components/DocsAccordion';
 
 const CHAIN_IDENTITY = [
   ['Chain ID', 'infinity-chain-1'],
@@ -17,7 +18,7 @@ const EIGHT_MODULES = [
   ['x/gov', 'Proposal dengan Deposit 1,000 INFC, Quorum 40%, Voting Yes/No/Abstain/Veto.'],
   ['x/quantum', 'PQC Shield berbasis SHA3-512 Digest per transaksi & visualisasi (Bukan PQC Asli).'],
   ['x/ai', 'AI Oracle: Prediksi Fee & TPS, Deteksi Anomali (skor 0–100), Rekomendasi Gas.'],
-  ['x/ibc', 'Bridge INFC ke Cosmos Hub, Osmosis, dan INFINITY NET (infinity-devnet-2).'],
+  ['x/ibc', 'Bridge INFC ke USDT, ETH, SOL, BTC, Cosmos Hub, Osmosis & INFINITY NET.'],
   ['x/nft', 'Mint NFT Infinity, Galeri, Transfer kepemilikan, dan Marketplace INFC.'],
   ['x/evidence', 'Slashing Simulasi: validator offline otomatis JAILED & voting power berkurang 10%.'],
 ];
@@ -48,6 +49,9 @@ export default function DocsPage() {
           Dokumentasi &amp; Spesifikasi INFINITY CHAIN
         </h1>
       </div>
+
+      {/* Interactive Guides Accordion */}
+      <DocsAccordion />
 
       {/* Chain Identity */}
       <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4">

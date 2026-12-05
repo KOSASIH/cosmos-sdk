@@ -9,6 +9,7 @@ import {
   BookOpen,
   Bot,
   Coins,
+  FileText,
   Flame,
   Gamepad2,
   Globe2,
@@ -24,6 +25,7 @@ import {
   Settings,
   ShieldCheck,
   TrendingUp,
+  UserCheck,
   Vote,
   Wallet,
   X,
@@ -150,17 +152,31 @@ const NAV_ITEMS = [
     icon: ShieldCheck,
   },
   {
+    href: '/whitepaper',
+    matchPaths: ['/whitepaper'],
+    label: 'Whitepaper INFC',
+    desc: 'Vision, Tech 3600 TPS, Tokenomics & PDF',
+    icon: FileText,
+  },
+  {
+    href: '/profile',
+    matchPaths: ['/profile'],
+    label: 'My Profile - KOSASIH',
+    desc: 'Validator ID Card INFC-VAL-0001 & QR',
+    icon: UserCheck,
+  },
+  {
     href: '/docs',
     matchPaths: ['/docs'],
     label: 'Docs',
-    desc: 'Genesis JSON, app.go & Python',
+    desc: 'Stake, Bridge, Deploy & Genesis JSON',
     icon: BookOpen,
   },
   {
     href: '/settings',
     matchPaths: ['/settings'],
     label: 'Settings',
-    desc: 'Tema, wallet, export & reset',
+    desc: 'Tema, bahasa, notifikasi & export',
     icon: Settings,
   },
 ];
@@ -221,7 +237,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           onClick={() => setMobileOpen(false)}
           className="text-sm font-bold tracking-tight whitespace-nowrap shrink-0"
         >
-          INFINITY CHAIN <span className="text-sky-500 font-mono text-xs">v3.2</span>
+          INFINITY CHAIN <span className="text-sky-500 font-mono text-xs">v3.3</span>
         </Link>
         <button
           type="button"
@@ -271,9 +287,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </option>
           ))}
         </select>
-        <p className="text-[11px] font-mono tabular-nums text-[var(--text-muted)] truncate">
-          {activeWallet.balance.toLocaleString()} {state.nativeCoin}
-        </p>
+        <div className="flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-[var(--text-muted)]">
+          <span className="truncate">
+            {activeWallet.balance.toLocaleString()} {state.nativeCoin}
+          </span>
+          <Link
+            href="/profile"
+            onClick={() => setMobileOpen(false)}
+            className="text-sky-400 hover:underline shrink-0"
+          >
+            ID Card →
+          </Link>
+        </div>
       </div>
     </div>
   );
@@ -523,7 +548,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div className="px-5 pt-3 pb-3 border-b border-[var(--border-hairline)] flex items-center justify-between gap-3">
               <div>
                 <div className="w-10 h-1 rounded-full bg-[var(--border-hairline)] mb-2" />
-                <h2 className="text-sm font-bold">Semua Menu INFINITY CHAIN v3.2</h2>
+                <h2 className="text-sm font-bold">Semua Menu INFINITY CHAIN v3.3</h2>
                 <p className="text-[11px] text-[var(--text-muted)]">
                   Pilih halaman untuk berpindah modul Layer-1
                 </p>

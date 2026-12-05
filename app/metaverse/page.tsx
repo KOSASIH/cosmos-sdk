@@ -4,11 +4,70 @@ import React, { useMemo, useState } from 'react';
 import { Crown, MapPin } from 'lucide-react';
 import { useDevnet } from '@/lib/devnet-store';
 
+interface Landmark3D {
+  id: string;
+  name: string;
+  coord: string;
+  district: string;
+  elevation: string;
+  tvlInfc: string;
+  owner: string;
+  description: string;
+  accent: string;
+  gridTargetId: string;
+}
+
+const LANDMARKS_3D: Landmark3D[] = [
+  {
+    id: 'lm-genesis-city',
+    name: 'Genesis City',
+    coord: 'A1 – B2',
+    district: 'Citadel Core · Sector 01',
+    elevation: '420m Citadel Tower',
+    tvlInfc: '52,000,000 INFC',
+    owner: 'KOSASIH Treasury',
+    description:
+      'Ibu kota Layer-1 INFINITY CHAIN tempat Genesis Block #1 dicetak dengan keamanan CometBFT + PQC ML-DSA-65.',
+    accent: 'from-sky-500/30 to-indigo-600/30 border-sky-400/60',
+    gridTargetId: 'land-0-0',
+  },
+  {
+    id: 'lm-validator-island',
+    name: 'Validator Island',
+    coord: 'E1 – E2',
+    district: 'Sentinel Ridge · Sector 02',
+    elevation: '310m Consensus Spire',
+    tvlInfc: '145,701,000 INFC',
+    owner: '5 Genesis Validators',
+    description:
+      'Pulau konsensus bagi 5 node validator aktif (KOSASIH Genesis, Sentinel Prime, Quantum Guard, Infinity Node, Cosmos Pioneer).',
+    accent: 'from-emerald-500/30 to-teal-600/30 border-emerald-400/60',
+    gridTargetId: 'land-0-4',
+  },
+  {
+    id: 'lm-dex-plaza',
+    name: 'DEX Plaza',
+    coord: 'C3',
+    district: 'Infinity Liquidity Hub · Sector 03',
+    elevation: '265m AMM Nexus',
+    tvlInfc: '4,850,000 INFC',
+    owner: 'Infinity AMM Pool',
+    description:
+      'Pusat likuiditas DEX Infinity Swap (INFC, INFT, ATOM, OSMO) dengan Burn Engine otomatis 0.1% setiap transaksi.',
+    accent: 'from-amber-500/30 to-orange-600/30 border-amber-400/60',
+    gridTargetId: 'land-2-2',
+  },
+];
+
 export default function MetaversePage() {
   const { state, activeWallet, claimMetaverseLand } = useDevnet();
+  const [selectedLandmarkId, setSelectedLandmarkId] = useState<string>(LANDMARKS_3D[0].id);
   const [selectedId, setSelectedId] = useState<string>(
     () => state.metaverseLands.find((l) => !l.ownerAddress)?.id ?? state.metaverseLands[0]?.id ?? ''
   );
+
+  const selectedLandmark =
+    LANDMARKS_3D.find((l) => l.id === selectedLandmarkId) ?? LANDMARKS_3D[0];
 
   const selectedLand =
     state.metaverseLands.find((l) => l.id === selectedId) ?? state.metaverseLands[0];
@@ -66,6 +125,86 @@ export default function MetaversePage() {
           <div className="px-3.5 py-2 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-hairline)]">
             Milik Anda:{' '}
             <span className="font-bold text-emerald-500">{myLands.length} Land</span>
+          </div>
+        </div>
+      </section>
+
+      {/* 3D-Style Map Preview: Genesis City, Validator Island, DEX Plaza */}
+      <section className="rounded-2xl border border-sky-500/30 bg-[var(--bg-surface)] p-6 space-y-5 overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-mono text-sky-400">3D-STYLE METAVERSE MAP PREVIEW</p>
+            <h2 className="text-base font-bold">
+              3 Zona Utama: Genesis City · Validator Island · DEX Plaza
+            </h2>
+          </div>
+          <span className="text-xs font-mono text-[var(--text-muted)]">
+            Klik zona 3D untuk melihat detail &amp; fokus koordinat
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+          {/* 3D Isometric Plane */}
+          <div className="lg:col-span-7 rounded-xl bg-gradient-to-br from-[#060b16] via-[#0c1a30] to-[#081224] border border-sky-500/25 p-6 relative overflow-hidden">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 [perspective:900px]">
+              {LANDMARKS_3D.map((lm, idx) => {
+                const active = lm.id === selectedLandmark.id;
+                return (
+                  <button
+                    key={lm.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedLandmarkId(lm.id);
+                      setSelectedId(lm.gridTargetId);
+                    }}
+                    className={`group text-left rounded-xl border p-4 bg-gradient-to-br ${lm.accent} transition-all duration-300 cursor-pointer [transform:rotateX(12deg)_translateY(0px)] hover:[transform:rotateX(4deg)_translateY(-6px)] ${
+                      active ? 'ring-2 ring-sky-400 shadow-2xl -translate-y-1' : 'opacity-85 hover:opacity-100'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between text-[10px] font-mono text-slate-300">
+                      <span>ZONE 0{idx + 1}</span>
+                      <span>{lm.coord}</span>
+                    </div>
+                    <div className="my-3 h-14 rounded-lg bg-slate-950/60 border border-white/10 flex items-end justify-center gap-1.5 p-2 shadow-inner">
+                      <span className="w-3 h-6 rounded-t bg-sky-400/80" />
+                      <span className="w-3.5 h-10 rounded-t bg-sky-300" />
+                      <span className="w-3 h-8 rounded-t bg-emerald-400/85" />
+                      <span className="w-2.5 h-5 rounded-t bg-amber-400/80" />
+                    </div>
+                    <p className="text-sm font-bold text-white">{lm.name}</p>
+                    <p className="text-[11px] text-slate-300 truncate">{lm.elevation}</p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Info Zona Terpilih */}
+          <div className="lg:col-span-5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-hairline)] p-5 space-y-3 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono text-sky-400 font-semibold">
+                {selectedLandmark.district}
+              </span>
+              <span className="font-mono px-2 py-0.5 rounded bg-sky-500/15 text-sky-400">
+                {selectedLandmark.coord}
+              </span>
+            </div>
+            <h3 className="text-lg font-bold">{selectedLandmark.name}</h3>
+            <p className="text-[var(--text-secondary)] leading-relaxed">
+              {selectedLandmark.description}
+            </p>
+            <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-[var(--border-hairline)]">
+              <div>
+                <span className="text-[var(--text-muted)] block">Pengelola</span>
+                <span className="font-semibold">{selectedLandmark.owner}</span>
+              </div>
+              <div>
+                <span className="text-[var(--text-muted)] block">Nilai Zona / TVL</span>
+                <span className="font-mono font-semibold text-emerald-400">
+                  {selectedLandmark.tvlInfc}
+                </span>
+              </div>
+            </div>
           </div>
         </div>
       </section>

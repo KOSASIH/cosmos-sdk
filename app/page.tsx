@@ -210,7 +210,7 @@ export default function DashboardPage() {
             )
           </p>
           <h1 className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight">
-            Dashboard INFINITY CHAIN v3.2 · INFC Standalone
+            Dashboard INFINITY CHAIN v3.3 · INFC Standalone
           </h1>
         </div>
 
@@ -223,16 +223,16 @@ export default function DashboardPage() {
             Mint Faucet +10,000 INFC
           </button>
           <Link
-            href="/ai-bot"
+            href="/whitepaper"
             className="px-4 py-2 text-xs font-medium bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] border border-[var(--border-hairline)] rounded-lg transition-colors whitespace-nowrap"
           >
-            AI Trading Bot
+            Whitepaper v3.3
           </Link>
           <Link
-            href="/metaverse"
-            className="px-4 py-2 text-xs font-medium bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] border border-[var(--border-hairline)] rounded-lg transition-colors whitespace-nowrap"
+            href="/profile"
+            className="px-4 py-2 text-xs font-medium bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] border border-sky-500/40 text-sky-400 rounded-lg transition-colors whitespace-nowrap"
           >
-            Metaverse 5x5
+            My Profile - KOSASIH
           </Link>
           <Link
             href="/dex"
@@ -696,14 +696,14 @@ export default function DashboardPage() {
                     <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
                     Koleksi NFT Dimiliki ({ownedNfts.length})
                   </span>
-                  <Link
-                    href="/nft"
-                    onClick={() => setSelectedHolderRank(null)}
-                    className="text-sky-500 hover:underline"
-                  >
-                    Buka NFT Marketplace →
-                  </Link>
-                </div>
+                    <Link
+                      href="/nft"
+                      onClick={() => setSelectedHolderRank(null)}
+                      className="text-sky-500 hover:underline"
+                    >
+                      Buka NFT Marketplace →
+                    </Link>
+                  </div>
                 {ownedNfts.length === 0 ? (
                   <p className="text-[var(--text-muted)]">Belum memiliki NFT di wallet ini.</p>
                 ) : (
@@ -724,6 +724,18 @@ export default function DashboardPage() {
                   </div>
                 )}
               </div>
+
+              {holder.isFounder && (
+                <div className="flex justify-end">
+                  <Link
+                    href="/profile"
+                    onClick={() => setSelectedHolderRank(null)}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-slate-950 bg-sky-400 hover:bg-sky-300 rounded-lg transition-colors"
+                  >
+                    Buka My Profile &amp; Validator ID Card →
+                  </Link>
+                </div>
+              )}
             </div>
           </div>
         );
