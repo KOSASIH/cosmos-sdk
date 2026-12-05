@@ -63,7 +63,9 @@ interface ChainContextValue {
   setTheme: (theme: AppTheme) => void;
   setLanguage: (language: AppLanguage) => void;
   setNotificationsEnabled: (enabled: boolean) => void;
-  updateKosasihProfile: (name: string, bio: string) => ActionResult;
+  profilePhoto: string | null;
+  updateProfilePhoto: (photoDataUrl: string | null, silentToast?: boolean) => ActionResult;
+  updateKosasihProfile: (name: string, bio: string, photoDataUrl?: string | null) => ActionResult;
   advanceBlock: (silent?: boolean) => void;
   mintFaucet: (amount?: number) => ActionResult;
   burnInfc: (amount: number) => ActionResult;
@@ -130,8 +132,11 @@ const BRIDGE_META: Record<string, { fee: number; eta: number }> = {
   'INFINITY NET (infinity-devnet-2)': { fee: 0.15, eta: 4 },
 };
 
+const PROFILE_PHOTO_KEY = 'infc_profile_photo';
+
 export function DevnetProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<InfinityChainState>(() => createInitialChainState());
+  const [profilePhoto, setProfilePhoto] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
@@ -156,6 +161,10 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     try {
+      const savedPhoto = window.localStorage.getItem(PROFILE_PHOTO_KEY);
+      if (savedPhoto && savedPhoto.startsWith('data:image/')) {
+        setProfilePhoto(savedPhoto);
+      }
       const raw = window.localStorage.getItem(STORAGE_KEY_CHAIN);
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<InfinityChainState>;
@@ -524,13 +533,39 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
     setTimeout(() => dismissToast(id), 3500);
   };
 
-  const updateKosasihProfile = (name: string, bio: string): ActionResult => {
+  const updateProfilePhoto = (photoDataUrl: string | null, silentToast = false): ActionResult => {
+    try {
+      if (photoDataUrl) {
+        window.localStorage.setItem(PROFILE_PHOTO_KEY, photoDataUrl);
+      } else {
+        window.localStorage.removeItem(PROFILE_PHOTO_KEY);
+      }
+      setProfilePhoto(photoDataUrl);
+      const msg = 'Foto Profil Berhasil Diupdate!';
+      if (!silentToast) pushToast('success', msg);
+      return { ok: true, message: msg };
+    } catch {
+      const msg = 'Gagal menyimpan foto ke localStorage (ukuran file terlalu besar).';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+  };
+
+  const updateKosasihProfile = (
+    name: string,
+    bio: string,
+    photoDataUrl?: string | null
+  ): ActionResult => {
     const cleanName = name.trim();
     const cleanBio = bio.trim();
     if (!cleanName) {
       const msg = 'Nama profil tidak boleh kosong.';
       pushToast('error', msg);
       return { ok: false, message: msg };
+    }
+    if (photoDataUrl !== undefined) {
+      const photoRes = updateProfilePhoto(photoDataUrl, true);
+      if (!photoRes.ok) return photoRes;
     }
     setState((prev) => ({
       ...prev,
@@ -540,7 +575,7 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
         bio: cleanBio || prev.kosasihProfile.bio,
       },
     }));
-    const msg = `Profil "${cleanName}" berhasil disimpan secara instan.`;
+    const msg = 'Foto Profil Berhasil Diupdate!';
     pushToast('success', msg);
     return { ok: true, message: msg };
   };
@@ -2338,6 +2373,8 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
         setTheme,
         setLanguage,
         setNotificationsEnabled,
+        profilePhoto,
+        updateProfilePhoto,
         updateKosasihProfile,
         advanceBlock,
         mintFaucet,

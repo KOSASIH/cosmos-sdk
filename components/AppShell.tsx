@@ -192,6 +192,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const {
     state,
     activeWallet,
+    profilePhoto,
     toasts,
     dismissToast,
     setActiveWallet,
@@ -272,6 +273,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </nav>
 
       <div className="p-4 border-t border-[var(--border-hairline)] space-y-2.5">
+        <Link
+          href="/profile"
+          onClick={() => setMobileOpen(false)}
+          className="flex items-center gap-2.5 p-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] hover:border-sky-500/50 transition-colors"
+        >
+          <div className="w-8 h-8 rounded-lg overflow-hidden bg-sky-500/20 border border-sky-400/60 flex items-center justify-center text-xs font-bold text-sky-300 shrink-0">
+            {profilePhoto ? (
+              <img
+                src={profilePhoto}
+                alt={`Avatar ${state.kosasihProfile.name}`}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <span>{state.kosasihProfile.name.slice(0, 1).toUpperCase() || 'K'}</span>
+            )}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-semibold truncate">{state.kosasihProfile.name}</p>
+            <p className="text-[10px] font-mono text-sky-400 truncate">
+              {state.kosasihProfile.validatorId} · ID Card →
+            </p>
+          </div>
+        </Link>
         <label htmlFor="sidebar-wallet" className="block text-xs font-medium text-[var(--text-muted)]">
           Wallet Aktif ({state.nativeCoin})
         </label>
@@ -296,7 +320,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             onClick={() => setMobileOpen(false)}
             className="text-sky-400 hover:underline shrink-0"
           >
-            ID Card →
+            Profile →
           </Link>
         </div>
       </div>
@@ -431,7 +455,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               onClick={() => setWalletModalOpen(true)}
               className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 text-xs font-medium bg-[var(--bg-subtle)] hover:border-sky-500 border border-[var(--border-hairline)] rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
-              <Wallet className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+              {profilePhoto ? (
+                <img
+                  src={profilePhoto}
+                  alt={`Foto ${state.kosasihProfile.name}`}
+                  className="w-4 h-4 rounded-full object-cover border border-sky-400 shrink-0"
+                />
+              ) : (
+                <Wallet className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+              )}
               {state.connectedProvider ? (
                 <span className="font-mono tabular-nums">
                   <span className="hidden lg:inline">{state.connectedProvider} · </span>
@@ -662,7 +694,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
             <div className="rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-hairline)] p-4 space-y-2 text-xs">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[var(--text-muted)]">Akun Aktif</span>
+                <div className="flex items-center gap-2">
+                  <div className="w-7 h-7 rounded-lg overflow-hidden bg-sky-500/20 border border-sky-400/60 flex items-center justify-center text-xs font-bold text-sky-300 shrink-0">
+                    {profilePhoto ? (
+                      <img
+                        src={profilePhoto}
+                        alt={`Foto ${state.kosasihProfile.name}`}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <span>{state.kosasihProfile.name.slice(0, 1).toUpperCase() || 'K'}</span>
+                    )}
+                  </div>
+                  <span className="text-[var(--text-muted)]">Akun Aktif</span>
+                </div>
                 <select
                   value={activeWallet.address}
                   onChange={(e) => setActiveWallet(e.target.value)}
