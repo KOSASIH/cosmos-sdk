@@ -6,6 +6,7 @@ import {
   type AppTheme,
   type BridgeChain,
   type BridgeTransfer,
+  type BurnRecord,
   type DeployedDApp,
   type DexToken,
   type GovProposal,
@@ -72,6 +73,7 @@ interface ChainContextValue {
   createProposal: (title: string, description: string) => ActionResult<GovProposal>;
   voteProposal: (proposalId: number, option: 'yes' | 'no' | 'abstain' | 'veto') => ActionResult;
   bridgeInfc: (targetChain: BridgeChain, amount: number) => ActionResult<BridgeTransfer>;
+  executeBridge: (fromEndpoint: string, toEndpoint: string, amount: number) => ActionResult<BridgeTransfer>;
   mintNft: (name: string, emoji: string, rarity: NftRarity) => ActionResult<InfinityNft>;
   transferNft: (tokenId: string, toAddress: string) => ActionResult;
   listNftForSale: (tokenId: string, priceInfc: number) => ActionResult;
@@ -112,7 +114,10 @@ interface ChainContextValue {
 
 const ChainContext = createContext<ChainContextValue | null>(null);
 
-const BRIDGE_META: Record<BridgeChain, { fee: number; eta: number }> = {
+const BRIDGE_META: Record<string, { fee: number; eta: number }> = {
+  'Pi Network': { fee: 0.5, eta: 4 },
+  'USDT (Tether)': { fee: 0.8, eta: 6 },
+  'ETH (Ethereum)': { fee: 1.5, eta: 12 },
   Ethereum: { fee: 1.5, eta: 12 },
   Solana: { fee: 0.45, eta: 5 },
   Bitcoin: { fee: 2.2, eta: 18 },
@@ -181,6 +186,9 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
               inftBalance: typeof w.inftBalance === 'number' ? w.inftBalance : 8_500,
               atomBalance: typeof w.atomBalance === 'number' ? w.atomBalance : 420,
               osmoBalance: typeof w.osmoBalance === 'number' ? w.osmoBalance : 1_850,
+              piBalance: typeof w.piBalance === 'number' ? w.piBalance : 2_500,
+              usdtBalance: typeof w.usdtBalance === 'number' ? w.usdtBalance : 10_000,
+              ethBalance: typeof w.ethBalance === 'number' ? w.ethBalance : 5.5,
             })),
             governance: mergedGov,
             launchpadProjects: hasV2Launchpad
@@ -218,6 +226,7 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
               Array.isArray(parsed.metaverseLands) && parsed.metaverseLands.length === 25
                 ? parsed.metaverseLands
                 : createDefaultMetaverseGrid(nowMs),
+            burnHistory: Array.isArray(parsed.burnHistory) ? parsed.burnHistory : [],
           });
         }
       }
@@ -514,33 +523,46 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
     const nextHeight = state.blockHeight + 1;
     const nowIso = new Date().toISOString();
     const txHash = deriveTxHash(`burn:${nextHeight}:${activeWallet.address}:${amount}:${nowIso}`);
-    setState((prev) => ({
-      ...prev,
-      blockHeight: nextHeight,
-      circulatingSupply: Math.max(0, Number((prev.circulatingSupply - amount).toFixed(4))),
-      burnedSupply: Number((prev.burnedSupply + amount).toFixed(4)),
-      wallets: prev.wallets.map((w) =>
-        w.address === activeWallet.address
-          ? { ...w, balance: Number((w.balance - amount).toFixed(4)) }
-          : w
-      ),
-      txs: [
-        {
-          txHash,
-          blockNumber: nextHeight,
-          timestamp: nowIso,
-          type: 'BURN',
-          from: activeWallet.address,
-          to: 'x/bank:burn_sink',
-          amount,
-          fee: 0.002,
-          sha3512Digest: hashPqcSha3512(txHash),
-          pqcVerified: true,
-          memo: 'Burn INFC Token (x/bank)',
-        },
-        ...prev.txs,
-      ],
-    }));
+    setState((prev) => {
+      const nextBurned = Number((prev.burnedSupply + amount).toFixed(4));
+      const burnEntry: BurnRecord = {
+        id: `burn-${Date.now()}`,
+        source: 'MANUAL',
+        amountInfc: amount,
+        totalBurnedAfter: nextBurned,
+        txHash,
+        memo: `Manual Burn ${amount.toLocaleString()} INFC`,
+        timestamp: nowIso,
+      };
+      return {
+        ...prev,
+        blockHeight: nextHeight,
+        circulatingSupply: Math.max(0, Number((prev.circulatingSupply - amount).toFixed(4))),
+        burnedSupply: nextBurned,
+        burnHistory: [...prev.burnHistory, burnEntry].slice(-40),
+        wallets: prev.wallets.map((w) =>
+          w.address === activeWallet.address
+            ? { ...w, balance: Number((w.balance - amount).toFixed(4)) }
+            : w
+        ),
+        txs: [
+          {
+            txHash,
+            blockNumber: nextHeight,
+            timestamp: nowIso,
+            type: 'BURN',
+            from: activeWallet.address,
+            to: 'x/bank:burn_sink',
+            amount,
+            fee: 0.002,
+            sha3512Digest: hashPqcSha3512(txHash),
+            pqcVerified: true,
+            memo: `Burn ${amount.toLocaleString()} INFC Token (x/bank)`,
+          },
+          ...prev.txs,
+        ],
+      };
+    });
     const msg = `Berhasil burn ${amount.toLocaleString()} INFC.`;
     pushToast('success', msg);
     return { ok: true, message: msg };
@@ -558,9 +580,10 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
       return { ok: false, message: msg };
     }
     const feeInfo = predictFeeAi(260 + memo.length, state.tps);
-    const totalDebit = Number((amount + feeInfo.predictedFee).toFixed(6));
+    const autoBurnInfc = 0.01;
+    const totalDebit = Number((amount + feeInfo.predictedFee + autoBurnInfc).toFixed(6));
     if (activeWallet.balance < totalDebit) {
-      const msg = `Saldo kurang. Butuh ${totalDebit.toFixed(6)} INFC (termasuk fee AI).`;
+      const msg = `Saldo kurang. Butuh ${totalDebit.toFixed(6)} INFC (termasuk fee AI + 0.01 INFC Auto-Burn).`;
       pushToast('error', msg);
       return { ok: false, message: msg };
     }
@@ -580,7 +603,7 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
       fee: feeInfo.predictedFee,
       sha3512Digest: digest,
       pqcVerified: true,
-      memo: memo.trim() || 'Transfer INFC Layer-1',
+      memo: `${memo.trim() || 'Transfer INFC Layer-1'} (Auto-Burn 0.01 INFC)`,
     };
     const anomaly = detectAnomalyAi({
       txHash,
@@ -621,12 +644,28 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
           inftBalance: 0,
           atomBalance: 0,
           osmoBalance: 0,
+          piBalance: 0,
+          usdtBalance: 0,
+          ethBalance: 0,
         });
       }
+      const nextBurned = Number((prev.burnedSupply + autoBurnInfc).toFixed(4));
+      const burnEntry: BurnRecord = {
+        id: `burn-tx-${Date.now()}`,
+        source: 'TRANSFER',
+        amountInfc: autoBurnInfc,
+        totalBurnedAfter: nextBurned,
+        txHash,
+        memo: 'Auto-Burn Transfer (0.01 INFC)',
+        timestamp: nowIso,
+      };
       return {
         ...prev,
         blockHeight: nextHeight,
         tps: newBlock.tps,
+        circulatingSupply: Math.max(0, Number((prev.circulatingSupply - autoBurnInfc).toFixed(4))),
+        burnedSupply: nextBurned,
+        burnHistory: [...prev.burnHistory, burnEntry].slice(-40),
         wallets: nextWallets,
         blocks: [newBlock, ...prev.blocks.slice(0, 24)],
         txs: [txRecord, ...prev.txs],
@@ -634,7 +673,7 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
       };
     });
 
-    const msg = `Transfer ${amount.toLocaleString()} INFC sukses di Block #${nextHeight}.`;
+    const msg = `Transfer ${amount.toLocaleString()} INFC sukses di Block #${nextHeight} (Auto-Burn 0.01 INFC).`;
     pushToast('success', msg);
     return { ok: true, message: msg, data: txRecord };
   };
@@ -1000,27 +1039,83 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
     return { ok: true, message: msg };
   };
 
-  const bridgeInfc = (
-    targetChain: BridgeChain,
+  const executeBridge = (
+    fromEndpoint: string,
+    toEndpoint: string,
     amount: number
   ): ActionResult<BridgeTransfer> => {
-    const meta = BRIDGE_META[targetChain] ?? { fee: 0.25, eta: 6 };
-    const fee = meta.fee;
-    if (!Number.isFinite(amount) || amount <= 0 || activeWallet.balance < amount + fee) {
-      const msg = `Jumlah bridge tidak valid atau saldo INFC kurang (+${fee} INFC fee).`;
+    if (!fromEndpoint || !toEndpoint || fromEndpoint === toEndpoint) {
+      const msg = 'Pilih jaringan asal dan tujuan yang berbeda.';
       pushToast('error', msg);
       return { ok: false, message: msg };
     }
+    if (!Number.isFinite(amount) || amount <= 0) {
+      const msg = 'Masukkan jumlah bridge yang valid.';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+
+    const externalName = fromEndpoint === 'INFC' ? toEndpoint : fromEndpoint;
+    const meta = BRIDGE_META[externalName] ?? { fee: 0.5, eta: 5 };
+    const fee = meta.fee;
+
+    // Validate & compute asset changes
+    if (fromEndpoint === 'INFC') {
+      if (activeWallet.balance < amount + fee) {
+        const msg = `Saldo INFC kurang (+${fee} INFC fee).`;
+        pushToast('error', msg);
+        return { ok: false, message: msg };
+      }
+    } else if (fromEndpoint === 'Pi Network') {
+      if (activeWallet.piBalance < amount || activeWallet.balance < fee) {
+        const msg = `Saldo Pi Network atau fee ${fee} INFC kurang.`;
+        pushToast('error', msg);
+        return { ok: false, message: msg };
+      }
+    } else if (fromEndpoint === 'USDT (Tether)') {
+      if (activeWallet.usdtBalance < amount || activeWallet.balance < fee) {
+        const msg = `Saldo USDT atau fee ${fee} INFC kurang.`;
+        pushToast('error', msg);
+        return { ok: false, message: msg };
+      }
+    } else if (fromEndpoint === 'ETH (Ethereum)') {
+      if (activeWallet.ethBalance < amount || activeWallet.balance < fee) {
+        const msg = `Saldo ETH atau fee ${fee} INFC kurang.`;
+        pushToast('error', msg);
+        return { ok: false, message: msg };
+      }
+    }
+
     const packetId = `bridge-infc-${String(state.bridge.length + 1).padStart(4, '0')}`;
     const nextHeight = state.blockHeight + 1;
     const nowIso = new Date().toISOString();
-    const txHash = deriveTxHash(`ibc:${packetId}:${targetChain}:${amount}:${nowIso}`);
-    const digest = hashPqcSha3512(`${packetId}:${targetChain}:${amount}`);
+    const txHash = deriveTxHash(`bridge:${packetId}:${fromEndpoint}:${toEndpoint}:${amount}:${nowIso}`);
+    const digest = hashPqcSha3512(`${packetId}:${fromEndpoint}:${toEndpoint}:${amount}`);
+
+    const convertedReceived =
+      fromEndpoint === 'INFC'
+        ? toEndpoint === 'Pi Network'
+          ? Number((amount * 1.25).toFixed(4))
+          : toEndpoint === 'USDT (Tether)'
+          ? Number((amount * 1.342).toFixed(2))
+          : toEndpoint === 'ETH (Ethereum)'
+          ? Number((amount * 0.00045).toFixed(6))
+          : amount
+        : fromEndpoint === 'Pi Network'
+        ? Number((amount / 1.25).toFixed(4))
+        : fromEndpoint === 'USDT (Tether)'
+        ? Number((amount / 1.342).toFixed(4))
+        : fromEndpoint === 'ETH (Ethereum)'
+        ? Number((amount / 0.00045).toFixed(4))
+        : amount;
 
     const packet: BridgeTransfer = {
       packetId,
+      txHash,
       sender: activeWallet.address,
-      targetChain,
+      fromChain: fromEndpoint === 'INFC' ? 'INFINITY CHAIN' : fromEndpoint,
+      targetChain: toEndpoint === 'INFC' ? 'INFINITY CHAIN' : toEndpoint,
+      asset: fromEndpoint === 'INFC' ? 'INFC' : fromEndpoint,
       amount,
       fee,
       estimatedSeconds: meta.eta,
@@ -1033,11 +1128,33 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => ({
       ...prev,
       blockHeight: nextHeight,
-      wallets: prev.wallets.map((w) =>
-        w.address === activeWallet.address
-          ? { ...w, balance: Number((w.balance - (amount + fee)).toFixed(4)) }
-          : w
-      ),
+      wallets: prev.wallets.map((w) => {
+        if (w.address !== activeWallet.address) return w;
+        let balance = w.balance - fee;
+        let piBalance = w.piBalance;
+        let usdtBalance = w.usdtBalance;
+        let ethBalance = w.ethBalance;
+
+        if (fromEndpoint === 'INFC') {
+          balance -= amount;
+          if (toEndpoint === 'Pi Network') piBalance += convertedReceived;
+          if (toEndpoint === 'USDT (Tether)') usdtBalance += convertedReceived;
+          if (toEndpoint === 'ETH (Ethereum)') ethBalance += convertedReceived;
+        } else {
+          if (fromEndpoint === 'Pi Network') piBalance -= amount;
+          if (fromEndpoint === 'USDT (Tether)') usdtBalance -= amount;
+          if (fromEndpoint === 'ETH (Ethereum)') ethBalance -= amount;
+          if (toEndpoint === 'INFC') balance += convertedReceived;
+        }
+
+        return {
+          ...w,
+          balance: Number(Math.max(0, balance).toFixed(6)),
+          piBalance: Number(Math.max(0, piBalance).toFixed(4)),
+          usdtBalance: Number(Math.max(0, usdtBalance).toFixed(2)),
+          ethBalance: Number(Math.max(0, ethBalance).toFixed(6)),
+        };
+      }),
       bridge: [packet, ...prev.bridge],
       txs: [
         {
@@ -1045,13 +1162,13 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
           blockNumber: nextHeight,
           timestamp: nowIso,
           type: 'IBC_BRIDGE',
-          from: activeWallet.address,
-          to: `bridge://${targetChain}`,
+          from: `${activeWallet.address} (${fromEndpoint})`,
+          to: `bridge://${toEndpoint}`,
           amount,
           fee,
           sha3512Digest: digest,
           pqcVerified: true,
-          memo: `Bridge ${amount.toLocaleString()} INFC ke ${targetChain}`,
+          memo: `Bridged ${amount.toLocaleString()} ${fromEndpoint} to ${toEndpoint}`,
         },
         ...prev.txs,
       ],
@@ -1064,7 +1181,7 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
           b.packetId === packetId ? { ...b, status: 'Relaying', progressPct: 68 } : b
         ),
       }));
-    }, 1100);
+    }, 1000);
 
     setTimeout(() => {
       setState((prev) => ({
@@ -1073,12 +1190,18 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
           b.packetId === packetId ? { ...b, status: 'Success', progressPct: 100 } : b
         ),
       }));
-      pushToast('success', `Bridge ${packetId} ke ${targetChain} selesai (Success).`);
-    }, 2600);
+      pushToast('success', `Bridge ${packetId} (${fromEndpoint} → ${toEndpoint}) Success.`);
+    }, 2400);
 
-    pushToast('success', `Bridge ${amount.toLocaleString()} INFC ke ${targetChain} dimulai.`);
-    return { ok: true, message: `Bridge ${packetId} dimulai.`, data: packet };
+    const msg = `Bridged ${amount.toLocaleString()} ${fromEndpoint} to ${toEndpoint} - Tx Hash: ${txHash}`;
+    pushToast('success', msg);
+    return { ok: true, message: msg, data: packet };
   };
+
+  const bridgeInfc = (
+    targetChain: BridgeChain,
+    amount: number
+  ): ActionResult<BridgeTransfer> => executeBridge('INFC', targetChain, amount);
 
   const mintNft = (name: string, emoji: string, rarity: NftRarity): ActionResult<InfinityNft> => {
     const cost = 25;
@@ -1205,37 +1328,57 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
     const nowIso = new Date().toISOString();
     const txHash = deriveTxHash(`nft-buy:${tokenId}:${nowIso}`);
     const seller = item.owner;
-    setState((prev) => ({
-      ...prev,
-      blockHeight: nextHeight,
-      nftSalesCount: prev.nftSalesCount + 1,
-      nftVolumeInfc: Number((prev.nftVolumeInfc + item.priceInfc).toFixed(2)),
-      wallets: prev.wallets.map((w) => {
-        if (w.address === activeWallet.address) return { ...w, balance: Number((w.balance - item.priceInfc).toFixed(4)) };
-        if (w.address === seller) return { ...w, balance: Number((w.balance + item.priceInfc).toFixed(4)) };
-        return w;
-      }),
-      nft: prev.nft.map((n) =>
-        n.tokenId === tokenId ? { ...n, owner: activeWallet.address, forSale: false } : n
-      ),
-      txs: [
-        {
-          txHash,
-          blockNumber: nextHeight,
-          timestamp: nowIso,
-          type: 'NFT_BUY',
-          from: activeWallet.address,
-          to: seller,
-          amount: item.priceInfc,
-          fee: 0.005,
-          sha3512Digest: hashPqcSha3512(txHash),
-          pqcVerified: true,
-          memo: `Beli NFT ${item.name} (${item.priceInfc} INFC)`,
-        },
-        ...prev.txs,
-      ],
-    }));
-    const msg = `Berhasil membeli ${item.name} seharga ${item.priceInfc.toLocaleString()} INFC!`;
+    const nftBurn = Number((item.priceInfc * 0.005).toFixed(4));
+    const sellerProceeds = Number((item.priceInfc - nftBurn).toFixed(4));
+
+    setState((prev) => {
+      const nextBurned = Number((prev.burnedSupply + nftBurn).toFixed(4));
+      const burnEntry: BurnRecord = {
+        id: `burn-nft-${Date.now()}`,
+        source: 'NFT_SALE',
+        amountInfc: nftBurn,
+        totalBurnedAfter: nextBurned,
+        txHash,
+        memo: `Auto-Burn NFT Sale 0.5% (${item.tokenId})`,
+        timestamp: nowIso,
+      };
+      return {
+        ...prev,
+        blockHeight: nextHeight,
+        circulatingSupply: Math.max(0, Number((prev.circulatingSupply - nftBurn).toFixed(4))),
+        burnedSupply: nextBurned,
+        burnHistory: [...prev.burnHistory, burnEntry].slice(-40),
+        nftSalesCount: prev.nftSalesCount + 1,
+        nftVolumeInfc: Number((prev.nftVolumeInfc + item.priceInfc).toFixed(2)),
+        wallets: prev.wallets.map((w) => {
+          if (w.address === activeWallet.address)
+            return { ...w, balance: Number((w.balance - item.priceInfc).toFixed(4)) };
+          if (w.address === seller)
+            return { ...w, balance: Number((w.balance + sellerProceeds).toFixed(4)) };
+          return w;
+        }),
+        nft: prev.nft.map((n) =>
+          n.tokenId === tokenId ? { ...n, owner: activeWallet.address, forSale: false } : n
+        ),
+        txs: [
+          {
+            txHash,
+            blockNumber: nextHeight,
+            timestamp: nowIso,
+            type: 'NFT_BUY',
+            from: activeWallet.address,
+            to: seller,
+            amount: item.priceInfc,
+            fee: 0.005,
+            sha3512Digest: hashPqcSha3512(txHash),
+            pqcVerified: true,
+            memo: `Beli NFT ${item.name} (${item.priceInfc} INFC · Auto-Burn ${nftBurn} INFC)`,
+          },
+          ...prev.txs,
+        ],
+      };
+    });
+    const msg = `Berhasil membeli ${item.name} seharga ${item.priceInfc.toLocaleString()} INFC (Auto-Burn ${nftBurn} INFC)!`;
     pushToast('success', msg);
     return { ok: true, message: msg };
   };
@@ -1362,6 +1505,8 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
         ? quote.outputAmount
         : inputAmount * quote.rate;
 
+    const swapBurnInfc = Number(Math.max(0.001, infcVolumeAdd * 0.001).toFixed(4));
+
     const swapRecord: SwapRecord = {
       id: `swap-${Date.now()}`,
       txHash,
@@ -1378,54 +1523,69 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
       timestamp: nowIso,
     };
 
-    setState((prev) => ({
-      ...prev,
-      blockHeight: nextHeight,
-      dexVolume24hInfc: Number((prev.dexVolume24hInfc + infcVolumeAdd).toFixed(2)),
-      wallets: prev.wallets.map((w) => {
-        if (w.address !== activeWallet.address) return w;
-        let nextInfc = w.balance - quote.aiFeeInfc;
-        let nextInft = w.inftBalance;
-        let nextAtom = w.atomBalance;
-        let nextOsmo = w.osmoBalance;
-        if (fromToken === 'INFC') nextInfc -= inputAmount;
-        if (fromToken === 'INFT') nextInft -= inputAmount;
-        if (fromToken === 'ATOM') nextAtom -= inputAmount;
-        if (fromToken === 'OSMO') nextOsmo -= inputAmount;
+    setState((prev) => {
+      const nextBurned = Number((prev.burnedSupply + swapBurnInfc).toFixed(4));
+      const burnEntry: BurnRecord = {
+        id: `burn-swap-${Date.now()}`,
+        source: 'DEX_SWAP',
+        amountInfc: swapBurnInfc,
+        totalBurnedAfter: nextBurned,
+        txHash,
+        memo: `Auto-Burn DEX Swap 0.1% (${fromToken} → ${toToken})`,
+        timestamp: nowIso,
+      };
+      return {
+        ...prev,
+        blockHeight: nextHeight,
+        circulatingSupply: Math.max(0, Number((prev.circulatingSupply - swapBurnInfc).toFixed(4))),
+        burnedSupply: nextBurned,
+        burnHistory: [...prev.burnHistory, burnEntry].slice(-40),
+        dexVolume24hInfc: Number((prev.dexVolume24hInfc + infcVolumeAdd).toFixed(2)),
+        wallets: prev.wallets.map((w) => {
+          if (w.address !== activeWallet.address) return w;
+          let nextInfc = w.balance - quote.aiFeeInfc;
+          let nextInft = w.inftBalance;
+          let nextAtom = w.atomBalance;
+          let nextOsmo = w.osmoBalance;
+          if (fromToken === 'INFC') nextInfc -= inputAmount;
+          if (fromToken === 'INFT') nextInft -= inputAmount;
+          if (fromToken === 'ATOM') nextAtom -= inputAmount;
+          if (fromToken === 'OSMO') nextOsmo -= inputAmount;
 
-        if (toToken === 'INFC') nextInfc += quote.outputAmount;
-        if (toToken === 'INFT') nextInft += quote.outputAmount;
-        if (toToken === 'ATOM') nextAtom += quote.outputAmount;
-        if (toToken === 'OSMO') nextOsmo += quote.outputAmount;
+          if (toToken === 'INFC') nextInfc += quote.outputAmount;
+          if (toToken === 'INFT') nextInft += quote.outputAmount;
+          if (toToken === 'ATOM') nextAtom += quote.outputAmount;
+          if (toToken === 'OSMO') nextOsmo += quote.outputAmount;
 
-        return {
-          ...w,
-          balance: Number(nextInfc.toFixed(6)),
-          inftBalance: Number(nextInft.toFixed(6)),
-          atomBalance: Number(nextAtom.toFixed(6)),
-          osmoBalance: Number(nextOsmo.toFixed(6)),
-        };
-      }),
-      swapHistory: [swapRecord, ...prev.swapHistory],
-      txs: [
-        {
-          txHash,
-          blockNumber: nextHeight,
-          timestamp: nowIso,
-          type: 'DEX_SWAP',
-          from: `${inputAmount} ${fromToken}`,
-          to: `${quote.outputAmount} ${toToken}`,
-          amount: Number(infcVolumeAdd.toFixed(4)),
-          fee: quote.aiFeeInfc,
-          sha3512Digest: digest,
-          pqcVerified: true,
-          memo: `DEX Swap ${inputAmount} ${fromToken} → ${quote.outputAmount} ${toToken}`,
-        },
-        ...prev.txs,
-      ],
-    }));
+          return {
+            ...w,
+            balance: Number(nextInfc.toFixed(6)),
+            inftBalance: Number(nextInft.toFixed(6)),
+            atomBalance: Number(nextAtom.toFixed(6)),
+            osmoBalance: Number(nextOsmo.toFixed(6)),
+          };
+        }),
+        swapHistory: [swapRecord, ...prev.swapHistory],
+        txs: [
+          {
+            txHash,
+            blockNumber: nextHeight,
+            timestamp: nowIso,
+            type: 'DEX_SWAP',
+            from: `${inputAmount} ${fromToken}`,
+            to: `${quote.outputAmount} ${toToken}`,
+            amount: Number(infcVolumeAdd.toFixed(4)),
+            fee: quote.aiFeeInfc,
+            sha3512Digest: digest,
+            pqcVerified: true,
+            memo: `DEX Swap ${inputAmount} ${fromToken} → ${quote.outputAmount} ${toToken} (Auto-Burn ${swapBurnInfc} INFC)`,
+          },
+          ...prev.txs,
+        ],
+      };
+    });
 
-    const msg = `Swap berhasil: ${inputAmount.toLocaleString()} ${fromToken} → ${quote.outputAmount.toLocaleString()} ${toToken}`;
+    const msg = `Swap berhasil: ${inputAmount.toLocaleString()} ${fromToken} → ${quote.outputAmount.toLocaleString()} ${toToken} (Auto-Burn ${swapBurnInfc} INFC)`;
     pushToast('success', msg);
     return { ok: true, message: msg, data: swapRecord };
   };
@@ -2092,6 +2252,7 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
         createProposal,
         voteProposal,
         bridgeInfc,
+        executeBridge,
         mintNft,
         transferNft,
         listNftForSale,

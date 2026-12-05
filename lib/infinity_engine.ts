@@ -24,6 +24,9 @@ export interface WalletAccount {
   inftBalance: number;
   atomBalance: number;
   osmoBalance: number;
+  piBalance: number;
+  usdtBalance: number;
+  ethBalance: number;
 }
 
 export interface ValidatorNode {
@@ -126,6 +129,9 @@ export interface GovProposal {
 }
 
 export type BridgeChain =
+  | 'Pi Network'
+  | 'USDT (Tether)'
+  | 'ETH (Ethereum)'
   | 'Ethereum'
   | 'Solana'
   | 'Bitcoin'
@@ -136,14 +142,27 @@ export type BridgeChain =
 
 export interface BridgeTransfer {
   packetId: string;
+  txHash?: string;
   sender: string;
-  targetChain: BridgeChain;
+  fromChain?: string;
+  targetChain: BridgeChain | string;
+  asset?: string;
   amount: number;
   fee: number;
   estimatedSeconds: number;
   status: 'Pending' | 'Relaying' | 'Success';
   progressPct: number;
   sha3512Digest: string;
+  timestamp: string;
+}
+
+export interface BurnRecord {
+  id: string;
+  source: 'MANUAL' | 'DEX_SWAP' | 'NFT_SALE' | 'TRANSFER';
+  amountInfc: number;
+  totalBurnedAfter: number;
+  txHash: string;
+  memo: string;
   timestamp: string;
 }
 
@@ -314,6 +333,7 @@ export interface InfinityChainState {
   followedValidators: string[];
   aiBot: TradingBotState;
   metaverseLands: MetaverseLand[];
+  burnHistory: BurnRecord[];
 }
 
 export function hashPqcSha3512(data: string, domain = 'INFINITY-CHAIN-1-SHA3-512'): string {
@@ -865,6 +885,9 @@ export function createInitialChainState(): InfinityChainState {
         inftBalance: 8_500,
         atomBalance: 420,
         osmoBalance: 1_850,
+        piBalance: 2_500,
+        usdtBalance: 10_000,
+        ethBalance: 5.5,
       },
       {
         address: 'infc1kosasih_treasury',
@@ -875,6 +898,9 @@ export function createInitialChainState(): InfinityChainState {
         inftBalance: 500_000,
         atomBalance: 25_000,
         osmoBalance: 90_000,
+        piBalance: 120_000,
+        usdtBalance: 1_500_000,
+        ethBalance: 450,
       },
       {
         address: 'infc1sentinel_node_ops',
@@ -885,6 +911,9 @@ export function createInitialChainState(): InfinityChainState {
         inftBalance: 45_000,
         atomBalance: 3_200,
         osmoBalance: 14_000,
+        piBalance: 8_500,
+        usdtBalance: 55_000,
+        ethBalance: 18,
       },
     ],
     validators,
@@ -1061,5 +1090,6 @@ export function createInitialChainState(): InfinityChainState {
     followedValidators: ['infcvaloper1kosasih_genesis'],
     aiBot: createDefaultAiBot(now),
     metaverseLands: createDefaultMetaverseGrid(now),
+    burnHistory: [],
   };
 }

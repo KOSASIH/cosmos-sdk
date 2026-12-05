@@ -1,113 +1,366 @@
 'use client';
 
 import React, { useState } from 'react';
-import type { BridgeChain } from '@/lib/infinity_engine';
+import { ArrowLeftRight, CheckCircle2 } from 'lucide-react';
 import { useDevnet } from '@/lib/devnet-store';
 
-const CHAINS: Array<{ name: BridgeChain; channel: string; eta: string; fee: number }> = [
-  { name: 'Ethereum', channel: 'bridge-evm-1 · ERC-20 Wrap', eta: '~12 detik (simulasi)', fee: 1.5 },
-  { name: 'Solana', channel: 'bridge-svm-2 · Wormhole Sim', eta: '~5 detik (simulasi)', fee: 0.45 },
-  { name: 'Bitcoin', channel: 'bridge-btc-3 · Taproot Relay', eta: '~18 detik (simulasi)', fee: 2.2 },
-  { name: 'BNB Chain', channel: 'bridge-bsc-4 · BEP-20 Wrap', eta: '~6 detik (simulasi)', fee: 0.35 },
-  { name: 'Cosmos Hub', channel: 'channel-0 · cosmoshub-4 (IBC)', eta: '~6 detik (simulasi)', fee: 0.25 },
-  { name: 'Osmosis', channel: 'channel-1 · osmosis-1 (IBC)', eta: '~8 detik (simulasi)', fee: 0.25 },
+interface EndpointMeta {
+  id: string;
+  label: string;
+  symbol: string;
+  channel: string;
+  etaSec: number;
+  feeInfc: number;
+  rateFromInfc: number;
+}
+
+const BRIDGE_ENDPOINTS: EndpointMeta[] = [
   {
-    name: 'INFINITY NET (infinity-devnet-2)',
+    id: 'INFC',
+    label: 'INFINITY CHAIN (INFC)',
+    symbol: 'INFC',
+    channel: 'infinity-chain-1 · Native L1',
+    etaSec: 3,
+    feeInfc: 0,
+    rateFromInfc: 1,
+  },
+  {
+    id: 'Pi Network',
+    label: 'Pi Network (Pi)',
+    symbol: 'Pi',
+    channel: 'pi-mainnet-bridge · Stellar Relay',
+    etaSec: 4,
+    feeInfc: 0.5,
+    rateFromInfc: 1.25,
+  },
+  {
+    id: 'USDT (Tether)',
+    label: 'USDT (Tether)',
+    symbol: 'USDT',
+    channel: 'usdt-omnichain · ERC20/TRC20 Pool',
+    etaSec: 6,
+    feeInfc: 0.8,
+    rateFromInfc: 1.342,
+  },
+  {
+    id: 'ETH (Ethereum)',
+    label: 'ETH (Ethereum)',
+    symbol: 'ETH',
+    channel: 'bridge-evm-1 · ZK Light Client',
+    etaSec: 12,
+    feeInfc: 1.5,
+    rateFromInfc: 0.00045,
+  },
+  {
+    id: 'Solana',
+    label: 'Solana (SOL)',
+    symbol: 'SOL',
+    channel: 'bridge-svm-2 · Wormhole Sim',
+    etaSec: 5,
+    feeInfc: 0.45,
+    rateFromInfc: 0.0085,
+  },
+  {
+    id: 'Bitcoin',
+    label: 'Bitcoin (BTC)',
+    symbol: 'BTC',
+    channel: 'bridge-btc-3 · Taproot Relay',
+    etaSec: 18,
+    feeInfc: 2.2,
+    rateFromInfc: 0.000014,
+  },
+  {
+    id: 'BNB Chain',
+    label: 'BNB Chain (BNB)',
+    symbol: 'BNB',
+    channel: 'bridge-bsc-4 · BEP-20 Wrap',
+    etaSec: 6,
+    feeInfc: 0.35,
+    rateFromInfc: 0.0022,
+  },
+  {
+    id: 'Cosmos Hub',
+    label: 'Cosmos Hub (ATOM)',
+    symbol: 'ATOM',
+    channel: 'channel-0 · cosmoshub-4 (IBC)',
+    etaSec: 6,
+    feeInfc: 0.25,
+    rateFromInfc: 0.214,
+  },
+  {
+    id: 'Osmosis',
+    label: 'Osmosis (OSMO)',
+    symbol: 'OSMO',
+    channel: 'channel-1 · osmosis-1 (IBC)',
+    etaSec: 8,
+    feeInfc: 0.25,
+    rateFromInfc: 1.16,
+  },
+  {
+    id: 'INFINITY NET (infinity-devnet-2)',
+    label: 'INFINITY NET (INFT)',
+    symbol: 'INFT',
     channel: 'channel-2 · infinity-devnet-2 (IBC)',
-    eta: '~4 detik (simulasi)',
-    fee: 0.15,
+    etaSec: 4,
+    feeInfc: 0.15,
+    rateFromInfc: 1.25,
   },
 ];
 
 export default function BridgePage() {
-  const { state, activeWallet, bridgeInfc } = useDevnet();
-  const [targetChain, setTargetChain] = useState<BridgeChain>('Ethereum');
-  const [amountInput, setAmountInput] = useState('250');
+  const { state, activeWallet, executeBridge } = useDevnet();
+  const [fromEndpoint, setFromEndpoint] = useState<string>('INFC');
+  const [toEndpoint, setToEndpoint] = useState<string>('Pi Network');
+  const [amountInput, setAmountInput] = useState('1000');
+  const [lastSuccessMsg, setLastSuccessMsg] = useState<string | null>(null);
 
-  const selectedInfo = CHAINS.find((c) => c.name === targetChain) ?? CHAINS[0];
+  const numericAmount = Number(amountInput) || 0;
+  const externalId = fromEndpoint === 'INFC' ? toEndpoint : fromEndpoint;
+  const externalMeta =
+    BRIDGE_ENDPOINTS.find((e) => e.id === externalId) ?? BRIDGE_ENDPOINTS[1];
+  const fromMeta =
+    BRIDGE_ENDPOINTS.find((e) => e.id === fromEndpoint) ?? BRIDGE_ENDPOINTS[0];
+  const toMeta =
+    BRIDGE_ENDPOINTS.find((e) => e.id === toEndpoint) ?? BRIDGE_ENDPOINTS[1];
+
+  const getBalanceForEndpoint = (id: string): string => {
+    if (id === 'INFC') return `${activeWallet.balance.toLocaleString()} INFC`;
+    if (id === 'Pi Network') return `${activeWallet.piBalance.toLocaleString()} Pi`;
+    if (id === 'USDT (Tether)') return `${activeWallet.usdtBalance.toLocaleString()} USDT`;
+    if (id === 'ETH (Ethereum)') return `${activeWallet.ethBalance.toLocaleString()} ETH`;
+    return 'Simulated Relayer Pool';
+  };
+
+  const estimatedReceive =
+    fromEndpoint === 'INFC'
+      ? Number((numericAmount * toMeta.rateFromInfc).toFixed(4))
+      : Number((numericAmount / Math.max(0.000001, fromMeta.rateFromInfc)).toFixed(4));
+
+  const handleFlip = () => {
+    setFromEndpoint(toEndpoint);
+    setToEndpoint(fromEndpoint);
+  };
+
+  const handleFromChange = (next: string) => {
+    if (next === toEndpoint) {
+      setToEndpoint(fromEndpoint);
+    } else if (next !== 'INFC' && toEndpoint !== 'INFC') {
+      setToEndpoint('INFC');
+    }
+    setFromEndpoint(next);
+  };
+
+  const handleToChange = (next: string) => {
+    if (next === fromEndpoint) {
+      setFromEndpoint(toEndpoint);
+    } else if (next !== 'INFC' && fromEndpoint !== 'INFC') {
+      setFromEndpoint('INFC');
+    }
+    setToEndpoint(next);
+  };
 
   const handleBridge = (e: React.FormEvent) => {
     e.preventDefault();
-    bridgeInfc(targetChain, Number(amountInput) || 0);
+    const res = executeBridge(fromEndpoint, toEndpoint, numericAmount);
+    if (res.ok) {
+      setLastSuccessMsg(res.message);
+    }
   };
 
   return (
     <div className="space-y-8">
       <div>
         <p className="text-xs text-[var(--text-muted)]">
-          Modul x/ibc &amp; Super Bridge · Ethereum, Solana, Bitcoin, BNB Chain, Cosmos Hub, Osmosis, INFINITY NET
+          Real Cross-Chain Bridge (x/ibc) · INFC ↔ Pi Network · INFC ↔ USDT · INFC ↔ ETH
         </p>
-        <h1 className="mt-1 text-2xl font-bold tracking-tight">Cross-Chain Super Bridge (INFC)</h1>
+        <h1 className="mt-1 text-2xl font-bold tracking-tight">
+          Cross-Chain Bridge (INFC ↔ Pi / USDT / ETH)
+        </h1>
       </div>
 
+      {/* Saldo Wallet Multi-Chain */}
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="rounded-xl border border-sky-500/30 bg-[var(--bg-surface)] p-4">
+          <p className="text-xs text-[var(--text-muted)]">INFINITY CHAIN (INFC)</p>
+          <p className="mt-1.5 text-xl font-mono tabular-nums font-bold text-sky-500">
+            {activeWallet.balance.toLocaleString()} INFC
+          </p>
+        </div>
+        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
+          <p className="text-xs text-[var(--text-muted)]">Pi Network (Pi)</p>
+          <p className="mt-1.5 text-xl font-mono tabular-nums font-bold text-amber-400">
+            {activeWallet.piBalance.toLocaleString()} Pi
+          </p>
+        </div>
+        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
+          <p className="text-xs text-[var(--text-muted)]">USDT (Tether)</p>
+          <p className="mt-1.5 text-xl font-mono tabular-nums font-bold text-emerald-500">
+            {activeWallet.usdtBalance.toLocaleString()} USDT
+          </p>
+        </div>
+        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
+          <p className="text-xs text-[var(--text-muted)]">ETH (Ethereum)</p>
+          <p className="mt-1.5 text-xl font-mono tabular-nums font-bold">
+            {activeWallet.ethBalance.toLocaleString()} ETH
+          </p>
+        </div>
+      </section>
+
+      {/* Form Bridge */}
       <form
         onSubmit={handleBridge}
         className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-5"
       >
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div>
-            <label htmlFor="bridge-chain" className="block text-xs font-medium mb-1.5">
-              Pilih Chain Tujuan
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-sm font-semibold">Transfer Lintas Jaringan</h2>
+          <div className="flex flex-wrap gap-2">
+            {[
+              ['INFC', 'Pi Network', 'INFC ↔ Pi'],
+              ['INFC', 'USDT (Tether)', 'INFC ↔ USDT'],
+              ['INFC', 'ETH (Ethereum)', 'INFC ↔ ETH'],
+            ].map(([a, b, label]) => (
+              <button
+                key={label}
+                type="button"
+                onClick={() => {
+                  setFromEndpoint(a);
+                  setToEndpoint(b);
+                }}
+                className={`px-3 py-1.5 text-xs font-mono rounded-lg border transition-colors ${
+                  (fromEndpoint === a && toEndpoint === b) ||
+                  (fromEndpoint === b && toEndpoint === a)
+                    ? 'bg-sky-500/15 border-sky-500/50 text-sky-400 font-semibold'
+                    : 'bg-[var(--bg-canvas)] border-[var(--border-hairline)] hover:border-sky-500/40'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-11 gap-4 items-end">
+          <div className="lg:col-span-4">
+            <label htmlFor="bridge-from" className="block text-xs font-medium mb-1.5">
+              Dari Jaringan (From)
             </label>
             <select
-              id="bridge-chain"
-              value={targetChain}
-              onChange={(e) => setTargetChain(e.target.value as BridgeChain)}
+              id="bridge-from"
+              value={fromEndpoint}
+              onChange={(e) => handleFromChange(e.target.value)}
               className="w-full rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] px-3.5 py-2.5 text-sm focus:outline-none focus:border-sky-500"
             >
-              {CHAINS.map((c) => (
-                <option key={c.name} value={c.name}>
-                  {c.name}
+              {BRIDGE_ENDPOINTS.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
                 </option>
               ))}
             </select>
-            <p className="mt-1 text-[11px] font-mono text-[var(--text-muted)]">{selectedInfo.channel}</p>
+            <p className="mt-1 text-[11px] font-mono text-[var(--text-muted)]">
+              Saldo: {getBalanceForEndpoint(fromEndpoint)}
+            </p>
           </div>
 
-          <div>
+          <div className="lg:col-span-1 flex justify-center pb-5">
+            <button
+              type="button"
+              onClick={handleFlip}
+              className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)] hover:border-sky-500 transition-colors"
+              aria-label="Balik arah bridge"
+            >
+              <ArrowLeftRight className="w-4 h-4 text-sky-500" />
+            </button>
+          </div>
+
+          <div className="lg:col-span-4">
+            <label htmlFor="bridge-to" className="block text-xs font-medium mb-1.5">
+              Ke Jaringan (To)
+            </label>
+            <select
+              id="bridge-to"
+              value={toEndpoint}
+              onChange={(e) => handleToChange(e.target.value)}
+              className="w-full rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] px-3.5 py-2.5 text-sm focus:outline-none focus:border-sky-500"
+            >
+              {BRIDGE_ENDPOINTS.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+            <p className="mt-1 text-[11px] font-mono text-[var(--text-muted)]">
+              {externalMeta.channel}
+            </p>
+          </div>
+
+          <div className="lg:col-span-2">
             <label htmlFor="bridge-amount" className="block text-xs font-medium mb-1.5">
-              Jumlah INFC
+              Jumlah ({fromMeta.symbol})
             </label>
             <input
               id="bridge-amount"
               type="number"
-              min="1"
+              min="0.0001"
               step="any"
               value={amountInput}
               onChange={(e) => setAmountInput(e.target.value)}
               className="w-full rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] px-3.5 py-2.5 text-sm font-mono tabular-nums focus:outline-none focus:border-sky-500"
               required
             />
-            <p className="mt-1 text-[11px] font-mono tabular-nums text-[var(--text-muted)]">
-              Saldo: {activeWallet.balance.toLocaleString()} INFC
+            <p className="mt-1 text-[11px] font-mono text-emerald-500 truncate">
+              Est: ~{estimatedReceive.toLocaleString()} {toMeta.symbol}
             </p>
           </div>
+        </div>
 
-          <div className="rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] p-3.5 flex flex-col justify-center">
-            <span className="text-xs text-[var(--text-muted)]">Estimasi Waktu &amp; Fee Bridge</span>
-            <span className="mt-1 text-sm font-mono font-semibold text-sky-500">
-              {selectedInfo.eta}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-hairline)] p-4 text-xs">
+          <div>
+            <span className="text-[var(--text-muted)] block">Fee Bridge Relayer</span>
+            <span className="mt-1 font-mono font-semibold text-amber-400 block">
+              {externalMeta.feeInfc} INFC
             </span>
-            <span className="text-xs font-mono text-[var(--text-muted)]">
-              Fee Relayer: {selectedInfo.fee} INFC
+          </div>
+          <div>
+            <span className="text-[var(--text-muted)] block">Estimasi Waktu</span>
+            <span className="mt-1 font-mono font-semibold text-sky-500 block">
+              ~{externalMeta.etaSec} detik (simulasi)
+            </span>
+          </div>
+          <div>
+            <span className="text-[var(--text-muted)] block">Estimasi Diterima</span>
+            <span className="mt-1 font-mono font-semibold text-emerald-500 block">
+              {estimatedReceive.toLocaleString()} {toMeta.symbol}
             </span>
           </div>
         </div>
 
-        <div className="flex justify-end">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span className="text-xs text-[var(--text-muted)]">
+            Setiap paket diverifikasi SHA3-512 &amp; tercatat di Explorer Pro.
+          </span>
           <button
             type="submit"
             className="px-5 py-2.5 text-xs font-semibold text-slate-950 bg-sky-400 hover:bg-sky-300 rounded-lg transition-colors whitespace-nowrap"
           >
-            Bridge INFC ke {targetChain}
+            Bridge Now
           </button>
         </div>
+
+        {lastSuccessMsg && (
+          <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 flex items-start gap-3 text-xs text-emerald-300">
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+            <div className="font-mono break-all">{lastSuccessMsg}</div>
+          </div>
+        )}
       </form>
 
-      {/* Live Bridge Transfer Progress */}
+      {/* Bridge History List */}
       <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden">
-        <div className="px-5 py-4 border-b border-[var(--border-hairline)]">
-          <h2 className="text-sm font-semibold">Status Transfer Cross-Chain ({state.bridge.length})</h2>
+        <div className="px-5 py-4 border-b border-[var(--border-hairline)] flex items-center justify-between">
+          <h2 className="text-sm font-semibold">Bridge History ({state.bridge.length})</h2>
+          <span className="text-xs font-mono text-[var(--text-muted)]">
+            Live Relayer Status
+          </span>
         </div>
         <div className="divide-y divide-[var(--border-hairline)]">
           {state.bridge.map((pkt) => (
@@ -117,11 +370,14 @@ export default function BridgePage() {
                   <span className="font-mono font-semibold">{pkt.packetId}</span>
                   <span className="mx-2 text-[var(--text-muted)]">·</span>
                   <span>
-                    {state.chainId} → <strong>{pkt.targetChain}</strong>
+                    <strong>{pkt.fromChain ?? state.chainId}</strong> →{' '}
+                    <strong>{pkt.targetChain}</strong>
                   </span>
                 </div>
                 <div className="flex items-center gap-3 font-mono tabular-nums">
-                  <span>{pkt.amount.toLocaleString()} INFC</span>
+                  <span>
+                    {pkt.amount.toLocaleString()} {pkt.asset ?? 'INFC'}
+                  </span>
                   <span
                     className={`font-semibold ${
                       pkt.status === 'Success'
@@ -145,9 +401,11 @@ export default function BridgePage() {
                 />
               </div>
 
-              <div className="flex flex-wrap justify-between text-[11px] font-mono text-[var(--text-muted)]">
-                <span>Tahapan: Pending → Relaying → Success</span>
-                <span>SHA3-512: {pkt.sha3512Digest.slice(0, 20)}...</span>
+              <div className="flex flex-wrap justify-between gap-2 text-[11px] font-mono text-[var(--text-muted)]">
+                <span>
+                  {pkt.txHash ? `Tx Hash: ${pkt.txHash}` : 'Tahapan: Pending → Relaying → Success'}
+                </span>
+                <span>Fee: {pkt.fee} INFC · SHA3-512: {pkt.sha3512Digest.slice(0, 16)}...</span>
               </div>
             </div>
           ))}

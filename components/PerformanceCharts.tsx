@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import type { BlockSummary, ValidatorNode } from '@/lib/infinity_engine';
+import type { BlockSummary, BurnRecord, ValidatorNode } from '@/lib/infinity_engine';
 
 export function PerformanceCharts({ blocks }: { blocks: BlockSummary[] }) {
   const ordered = [...blocks].slice(0, 14).reverse();
@@ -170,6 +170,122 @@ export function StakingDistributionChart({ validators }: { validators: Validator
           );
         })}
       </div>
+    </section>
+  );
+}
+
+export function BurnEngineChart({
+  burnHistory,
+  totalBurned,
+  maxSupply,
+  onBurnNow,
+}: {
+  burnHistory: BurnRecord[];
+  totalBurned: number;
+  maxSupply: number;
+  onBurnNow: () => void;
+}) {
+  const supplyAfterBurn = Math.max(0, Number((maxSupply - totalBurned).toFixed(4)));
+  const dailyBurnRate = Number(Math.max(totalBurned > 0 ? totalBurned * 1.45 : 0, 0).toFixed(2));
+
+  const pointsData =
+    burnHistory.length > 0
+      ? burnHistory.slice(-14)
+      : [
+          {
+            id: 'genesis-0',
+            source: 'MANUAL' as const,
+            amountInfc: 0,
+            totalBurnedAfter: 0,
+            txHash: '0x0',
+            memo: 'Genesis',
+            timestamp: new Date().toISOString(),
+          },
+        ];
+
+  const width = 620;
+  const height = 190;
+  const padLeft = 54;
+  const padRight = 16;
+  const padTop = 16;
+  const padBottom = 26;
+  const plotW = width - padLeft - padRight;
+  const plotH = height - padTop - padBottom;
+
+  const maxVal = Math.max(100, ...pointsData.map((d) => d.totalBurnedAfter));
+  const toX = (idx: number) =>
+    padLeft + (pointsData.length === 1 ? plotW / 2 : (idx / (pointsData.length - 1)) * plotW);
+  const toY = (val: number) => padTop + plotH - (val / maxVal) * plotH;
+
+  const linePoints = pointsData
+    .map((d, i) => `${toX(i).toFixed(1)},${toY(d.totalBurnedAfter).toFixed(1)}`)
+    .join(' ');
+  const areaPoints = `${padLeft},${padTop + plotH} ${linePoints} ${toX(pointsData.length - 1).toFixed(1)},${padTop + plotH}`;
+
+  return (
+    <section className="rounded-xl border border-amber-500/30 bg-[var(--bg-surface)] p-5 space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-sm font-semibold">Burn Engine &amp; Deflation Chart (INFC)</h2>
+          <p className="text-xs text-[var(--text-muted)]">
+            Auto-Burn aktif: DEX Swap 0.1% · NFT Sale 0.5% · Transfer 0.01 INFC · Manual Burn
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onBurnNow}
+          className="px-4 py-2 text-xs font-semibold text-amber-950 bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors whitespace-nowrap"
+        >
+          Burn Now (100 INFC)
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+        <div className="rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] p-3.5">
+          <p className="text-[var(--text-muted)]">Total Burned Live</p>
+          <p className="mt-1 text-base font-mono tabular-nums font-bold text-amber-500">
+            Total Burned: {totalBurned.toLocaleString()} INFC
+          </p>
+        </div>
+        <div className="rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] p-3.5">
+          <p className="text-[var(--text-muted)]">Supply after burn</p>
+          <p className="mt-1 text-base font-mono tabular-nums font-bold text-sky-500">
+            {supplyAfterBurn.toLocaleString()} INFC
+          </p>
+        </div>
+        <div className="rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] p-3.5">
+          <p className="text-[var(--text-muted)]">Burn Rate / Day</p>
+          <p className="mt-1 text-base font-mono tabular-nums font-bold text-emerald-500">
+            {dailyBurnRate.toLocaleString()} INFC / hari
+          </p>
+        </div>
+      </div>
+
+      <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto" role="img" aria-label="Burn Chart INFC">
+        {[0, 0.5, 1].map((r) => {
+          const y = padTop + plotH * (1 - r);
+          return (
+            <g key={r}>
+              <line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="var(--border-hairline)" strokeWidth="1" />
+              <text x={padLeft - 8} y={y + 4} textAnchor="end" className="fill-slate-500 text-[10px] font-mono">
+                {Math.round(maxVal * r).toLocaleString()}
+              </text>
+            </g>
+          );
+        })}
+        <polygon points={areaPoints} fill="rgba(245, 158, 11, 0.16)" />
+        <polyline fill="none" stroke="#F59E0B" strokeWidth="2.5" strokeLinejoin="round" points={linePoints} />
+        {pointsData.map((d, i) => (
+          <circle key={d.id} cx={toX(i)} cy={toY(d.totalBurnedAfter)} r="3.5" fill="#F59E0B" />
+        ))}
+        {pointsData.map((d, i) =>
+          i === 0 || i === pointsData.length - 1 || i % 3 === 0 ? (
+            <text key={`${d.id}-lbl`} x={toX(i)} y={height - 6} textAnchor="middle" className="fill-slate-500 text-[10px] font-mono">
+              {d.source}
+            </text>
+          ) : null
+        )}
+      </svg>
     </section>
   );
 }

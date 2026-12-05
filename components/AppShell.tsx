@@ -69,7 +69,7 @@ const NAV_ITEMS = [
     href: '/bridge',
     matchPaths: ['/bridge'],
     label: 'Bridge IBC',
-    desc: 'ETH, SOL, BTC, BNB, Cosmos & IBC',
+    desc: 'INFC ↔ Pi, USDT, ETH, Cosmos & IBC',
     icon: Globe2,
   },
   {
@@ -138,8 +138,8 @@ const NAV_ITEMS = [
   {
     href: '/explorer',
     matchPaths: ['/explorer'],
-    label: 'Explorer',
-    desc: 'Cari block, Tx hash & SHA3-512',
+    label: 'Explorer Pro',
+    desc: 'Cari block, Tx Hash, Wallet & Popup detail',
     icon: Search,
   },
   {
@@ -221,7 +221,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           onClick={() => setMobileOpen(false)}
           className="text-sm font-bold tracking-tight whitespace-nowrap shrink-0"
         >
-          INFINITY CHAIN <span className="text-sky-500 font-mono text-xs">v3.0</span>
+          INFINITY CHAIN <span className="text-sky-500 font-mono text-xs">v3.1</span>
         </Link>
         <button
           type="button"
@@ -523,7 +523,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div className="px-5 pt-3 pb-3 border-b border-[var(--border-hairline)] flex items-center justify-between gap-3">
               <div>
                 <div className="w-10 h-1 rounded-full bg-[var(--border-hairline)] mb-2" />
-                <h2 className="text-sm font-bold">Semua Menu INFINITY CHAIN v3.0 FINAL BOSS</h2>
+                <h2 className="text-sm font-bold">Semua Menu INFINITY CHAIN v3.1</h2>
                 <p className="text-[11px] text-[var(--text-muted)]">
                   Pilih halaman untuk berpindah modul Layer-1
                 </p>

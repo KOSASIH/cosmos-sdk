@@ -1,24 +1,45 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
+import { Flame, ShieldCheck, UserCheck, X } from 'lucide-react';
 import { CONSENSUS_NAME, MAX_SUPPLY } from '@/lib/infinity_engine';
 import { useDevnet } from '@/lib/devnet-store';
-import { PerformanceCharts, StakingDistributionChart } from '@/components/PerformanceCharts';
+import {
+  BurnEngineChart,
+  PerformanceCharts,
+  StakingDistributionChart,
+} from '@/components/PerformanceCharts';
 
 const CHAIN_MODULES = [
-  { name: 'x/bank', desc: 'Token INFC · Supply 1M · Mint, Transfer, Burn, Balance' },
+  { name: 'x/bank', desc: 'Token INFC · Supply 1M · Mint, Transfer, Burn Engine' },
   { name: 'x/staking', desc: '5 PQC Validators · APY 15% · Unbonding 14 Hari' },
   { name: 'x/gov', desc: 'DAO Super Governance · Proposal #1 PASSED · #2 & #3 VOTING' },
   { name: 'x/quantum', desc: 'PQC Shield · SHA3-512 Digest per Tx & Visualisasi PQC' },
   { name: 'x/ai', desc: 'AI Super Command · AI Trading Bot · Health 98/100' },
-  { name: 'x/ibc', desc: 'Super Bridge · ETH, SOL, BTC, BNB, Cosmos & Osmosis' },
+  { name: 'x/ibc', desc: 'Real Bridge · INFC ↔ Pi, USDT, ETH, Cosmos & IBC' },
   { name: 'x/nft', desc: 'NFT Marketplace & Infinity Metaverse 5x5 Land' },
   { name: 'x/evidence', desc: 'Slashing Simulasi · Validator Offline → JAILED (-10% VP)' },
 ];
 
+interface HolderItem {
+  name: string;
+  handle: string;
+  address: string;
+  infcAddress: string;
+  role: string;
+  balance: number;
+  devnetBalance?: number;
+  validatorMoniker?: string;
+  isFounder: boolean;
+}
+
 export default function DashboardPage() {
-  const { state, activeWallet, mintFaucet } = useDevnet();
+  const { state, activeWallet, mintFaucet, burnInfc } = useDevnet();
+  const [selectedHolderRank, setSelectedHolderRank] = useState<{
+    holder: HolderItem;
+    rank: number;
+  } | null>(null);
   const bondedCount = state.validators.filter((v) => v.status === 'BONDED').length;
 
   const totalValidatorVp = state.validators.reduce((s, v) => s + v.votingPower, 0);
@@ -69,80 +90,111 @@ export default function DashboardPage() {
   const sentinelWallet = state.wallets.find((w) => w.address === 'infc1sentinel_node_ops');
   const alphaWallet = state.wallets.find((w) => w.address === 'infc1devnet_user_alpha');
 
-  const topHolders = [
+  const topHolders: HolderItem[] = [
     {
-      name: 'KOSASIH (Treasury Genesis)',
+      name: '@KOSASIH (Treasury Genesis)',
+      handle: '@KOSASIH',
       address: kosasihWallet?.cosmosAddress ?? 'cosmos1kosasih_treasury',
+      infcAddress: 'infc1kosasih_treasury',
       role: 'Founder & Sovereign Reserve',
       balance: kosasihWallet?.balance ?? 249_000_000,
+      devnetBalance: alphaWallet?.balance ?? 125_000,
+      validatorMoniker: 'KOSASIH Genesis',
       isFounder: true,
     },
     {
       name: 'Cosmos Ecosystem Liquidity Vault',
+      handle: '@CosmosLiquidity',
       address: 'cosmos1ecosys_liquidity_vault',
+      infcAddress: 'infc1ecosys_liquidity_vault',
       role: 'DEX & IBC Pool Reserve',
       balance: 48_500_000,
+      validatorMoniker: 'Cosmos Pioneer',
       isFounder: false,
     },
     {
       name: 'Quantum Guard Sovereign Pool',
+      handle: '@QuantumGuard',
       address: 'cosmos1quantum_guard_pool',
+      infcAddress: 'infc1quantum_guard_pool',
       role: 'Validator Foundation',
       balance: 24_200_000,
+      validatorMoniker: 'Quantum Guard',
       isFounder: false,
     },
     {
       name: 'Infinity Staking Reserve',
+      handle: '@InfinityStaking',
       address: 'cosmos1infinity_staking_pool',
+      infcAddress: 'infc1infinity_staking_pool',
       role: 'Staking Emissions',
       balance: 18_750_000,
+      validatorMoniker: 'Infinity Node',
       isFounder: false,
     },
     {
       name: 'CometBFT Institutional Node',
+      handle: '@CometBFT_Inst',
       address: 'cosmos1cometbft_inst_01',
+      infcAddress: 'infc1cometbft_inst_01',
       role: 'Institutional Validator',
       balance: 12_400_000,
+      validatorMoniker: 'Sentinel Prime',
       isFounder: false,
     },
     {
       name: 'AI Oracle Treasury',
+      handle: '@AIOracle',
       address: 'cosmos1ai_oracle_treasury',
+      infcAddress: 'infc1ai_oracle_treasury',
       role: 'AI Trading & Research',
       balance: 7_850_000,
       isFounder: false,
     },
     {
       name: 'Metaverse Builders DAO',
+      handle: '@MetaverseDAO',
       address: 'cosmos1metaverse_builders',
+      infcAddress: 'infc1metaverse_builders',
       role: 'Virtual World Fund',
       balance: 4_320_000,
       isFounder: false,
     },
     {
       name: 'Sentinel Node Ops',
+      handle: '@SentinelOps',
       address: sentinelWallet?.cosmosAddress ?? 'cosmos1sentinel_node_ops',
+      infcAddress: 'infc1sentinel_node_ops',
       role: 'Validator Operations',
       balance: sentinelWallet?.balance ?? 1_500_000,
+      validatorMoniker: 'Sentinel Prime',
       isFounder: false,
     },
     {
       name: 'Quantum Whale #01',
+      handle: '@QuantumWhale01',
       address: 'cosmos1qwhale9x7k2m4p8a',
+      infcAddress: 'infc1qwhale9x7k2m4p8a',
       role: 'Genesis Whale',
       balance: 980_000,
       isFounder: false,
     },
     {
       name: alphaWallet?.label ?? 'Devnet User Alpha',
+      handle: '@DevnetAlpha',
       address: alphaWallet?.cosmosAddress ?? 'cosmos1devnet_user_alpha',
+      infcAddress: 'infc1devnet_user_alpha',
       role: 'Primary Simulator Wallet',
       balance: alphaWallet?.balance ?? 125_000,
+      validatorMoniker: 'KOSASIH Genesis',
       isFounder: false,
     },
   ]
     .sort((a, b) => b.balance - a.balance)
     .slice(0, 10);
+
+  const supplyAfterBurn = Math.max(0, Number((MAX_SUPPLY - state.burnedSupply).toFixed(4)));
+  const sortedValidators = [...state.validators].sort((a, b) => b.votingPower - a.votingPower);
 
   return (
     <div className="space-y-8">
@@ -158,7 +210,7 @@ export default function DashboardPage() {
             )
           </p>
           <h1 className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight">
-            Dashboard INFINITY CHAIN v3.0 Final Boss
+            Dashboard INFINITY CHAIN v3.1
           </h1>
         </div>
 
@@ -274,19 +326,37 @@ export default function DashboardPage() {
           </p>
         </div>
 
-        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
-          <p className="text-xs text-[var(--text-muted)]">Total Supply &amp; Burn INFC</p>
+        <div className="rounded-xl border border-amber-500/30 bg-[var(--bg-surface)] p-5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs text-[var(--text-muted)]">Supply after burn &amp; Burn Engine</p>
+            <button
+              type="button"
+              onClick={() => burnInfc(100)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-amber-950 bg-amber-400 hover:bg-amber-300 rounded-md transition-colors"
+            >
+              <Flame className="w-3 h-3" />
+              Burn Now
+            </button>
+          </div>
           <p className="mt-2 text-2xl font-mono tabular-nums font-semibold">
-            {MAX_SUPPLY.toLocaleString()} INFC
+            {supplyAfterBurn.toLocaleString()} INFC
           </p>
           <p className="mt-1 text-xs font-mono tabular-nums text-[var(--text-muted)]">
-            Beredar: {state.circulatingSupply.toLocaleString()} ·{' '}
             <span className="text-amber-500 font-semibold">
-              Burn: {state.burnedSupply.toLocaleString()} INFC
-            </span>
+              Total Burned: {state.burnedSupply.toLocaleString()} INFC
+            </span>{' '}
+            · Genesis {MAX_SUPPLY.toLocaleString()}
           </p>
         </div>
       </section>
+
+      {/* Burn Engine & Deflation Chart */}
+      <BurnEngineChart
+        burnHistory={state.burnHistory}
+        totalBurned={state.burnedSupply}
+        maxSupply={MAX_SUPPLY}
+        onBurnNow={() => burnInfc(100)}
+      />
 
       {/* Grafik TPS & Latensi */}
       <PerformanceCharts blocks={state.blocks} />
@@ -323,13 +393,13 @@ export default function DashboardPage() {
         </section>
       </div>
 
-      {/* Leaderboard Global: Top 10 Holder INFC */}
+      {/* Leaderboard Global: Top 10 Holder INFC (Clickable Profile) */}
       <section className="rounded-xl border border-sky-500/30 bg-[var(--bg-surface)] overflow-hidden">
         <div className="px-5 py-4 border-b border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="text-sm font-semibold">Leaderboard Global — Top 10 Holder INFC</h2>
             <p className="text-xs text-[var(--text-muted)]">
-              Peringkat pemegang INFC terbesar di Layer-1 {state.chainId} (Rank #1 KOSASIH)
+              Klik salah satu holder (misal @KOSASIH Rank #1) untuk melihat Profil On-Chain lengkap
             </p>
           </div>
           <Link href="/transfer" className="text-xs font-medium text-sky-500 hover:underline whitespace-nowrap">
@@ -354,14 +424,20 @@ export default function DashboardPage() {
                 return (
                   <tr
                     key={h.address}
-                    className={
+                    onClick={() => setSelectedHolderRank({ holder: h, rank: idx + 1 })}
+                    className={`cursor-pointer transition-colors ${
                       h.isFounder
-                        ? 'bg-sky-500/10 hover:bg-sky-500/15'
-                        : 'hover:bg-[var(--bg-subtle)]/40'
-                    }
+                        ? 'bg-sky-500/10 hover:bg-sky-500/20'
+                        : 'hover:bg-[var(--bg-subtle)]/60'
+                    }`}
                   >
                     <td className="py-3 px-4 font-mono font-bold text-sky-500">#{idx + 1}</td>
-                    <td className="py-3 px-4 font-semibold">{h.name}</td>
+                    <td className="py-3 px-4 font-semibold">
+                      <span>{h.name}</span>
+                      <span className="ml-2 text-[10px] font-mono text-sky-400 underline">
+                        Profil
+                      </span>
+                    </td>
                     <td className="py-3 px-4 font-mono text-[var(--text-muted)]">{h.address}</td>
                     <td className="py-3 px-4 text-[var(--text-secondary)]">{h.role}</td>
                     <td className="py-3 px-4 font-mono tabular-nums text-right text-[var(--text-muted)]">
@@ -474,6 +550,150 @@ export default function DashboardPage() {
           </table>
         </div>
       </section>
+
+      {/* Modal Profil Holder (Top 10 Leaderboard) */}
+      {selectedHolderRank && (() => {
+        const { holder, rank } = selectedHolderRank;
+        const holderTxs = state.txs.filter(
+          (t) =>
+            t.from.includes(holder.infcAddress) ||
+            t.to.includes(holder.infcAddress) ||
+            (holder.isFounder && t.from.includes('infc1devnet_user_alpha'))
+        );
+        const ownedNfts = state.nft.filter(
+          (n) =>
+            n.owner === holder.infcAddress ||
+            (holder.isFounder && n.owner === 'infc1devnet_user_alpha')
+        );
+        const ownedLands = state.metaverseLands.filter(
+          (l) => l.ownerAddress === holder.infcAddress
+        );
+        const valIdx = holder.validatorMoniker
+          ? sortedValidators.findIndex((v) => v.moniker === holder.validatorMoniker)
+          : -1;
+        const valRankLabel =
+          valIdx >= 0
+            ? `Rank #${valIdx + 1} (${sortedValidators[valIdx].moniker})`
+            : 'Delegator / Non-Validator';
+
+        return (
+          <div
+            className="fixed inset-0 z-[75] flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Profil ${holder.handle}`}
+          >
+            <div
+              className="fixed inset-0 bg-black/75"
+              onClick={() => setSelectedHolderRank(null)}
+              aria-hidden="true"
+            />
+            <div className="relative z-10 w-full max-w-lg rounded-2xl border border-sky-500/40 bg-[var(--bg-surface)] p-6 space-y-5 shadow-2xl">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-11 h-11 rounded-xl bg-sky-500/15 border border-sky-500/40 flex items-center justify-center text-sky-400">
+                    <UserCheck className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-mono text-sky-500">
+                      GLOBAL LEADERBOARD RANK #{rank} · {holder.handle}
+                    </p>
+                    <h3 className="text-base font-bold">{holder.name}</h3>
+                    <p className="text-[11px] font-mono text-[var(--text-muted)]">
+                      {holder.address}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedHolderRank(null)}
+                  className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)]"
+                  aria-label="Tutup profil holder"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                <div className="rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-hairline)] p-3.5">
+                  <p className="text-[var(--text-muted)]">
+                    {holder.isFounder ? 'Balance (Devnet / Treasury)' : 'Balance INFC'}
+                  </p>
+                  <p className="mt-1 text-base font-mono tabular-nums font-bold text-emerald-500">
+                    {holder.isFounder
+                      ? `${(holder.devnetBalance ?? 125_000).toLocaleString()} INFC`
+                      : `${holder.balance.toLocaleString()} INFC`}
+                  </p>
+                  {holder.isFounder && (
+                    <p className="text-[11px] font-mono text-[var(--text-muted)] mt-0.5">
+                      Treasury: {holder.balance.toLocaleString()} INFC
+                    </p>
+                  )}
+                </div>
+
+                <div className="rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-hairline)] p-3.5">
+                  <p className="text-[var(--text-muted)]">Total Tx (On-Chain)</p>
+                  <p className="mt-1 text-base font-mono tabular-nums font-bold text-sky-500">
+                    {holderTxs.length} Transaksi
+                  </p>
+                  <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                    SHA3-512 PQC Verified
+                  </p>
+                </div>
+
+                <div className="rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-hairline)] p-3.5">
+                  <p className="text-[var(--text-muted)]">Validator Rank</p>
+                  <p className="mt-1 text-sm font-mono font-bold text-amber-400">
+                    {valRankLabel}
+                  </p>
+                </div>
+
+                <div className="rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-hairline)] p-3.5">
+                  <p className="text-[var(--text-muted)]">NFT Owned &amp; Metaverse</p>
+                  <p className="mt-1 text-base font-mono tabular-nums font-bold">
+                    {ownedNfts.length} NFT · {ownedLands.length} Land
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-hairline)] p-4 space-y-2 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold flex items-center gap-1.5">
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
+                    Koleksi NFT Dimiliki ({ownedNfts.length})
+                  </span>
+                  <Link
+                    href="/nft"
+                    onClick={() => setSelectedHolderRank(null)}
+                    className="text-sky-500 hover:underline"
+                  >
+                    Buka NFT Marketplace →
+                  </Link>
+                </div>
+                {ownedNfts.length === 0 ? (
+                  <p className="text-[var(--text-muted)]">Belum memiliki NFT di wallet ini.</p>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {ownedNfts.map((nft) => (
+                      <div
+                        key={nft.tokenId}
+                        className="px-3 py-2 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-hairline)] flex items-center justify-between gap-2"
+                      >
+                        <span className="truncate">
+                          {nft.emoji} {nft.name}
+                        </span>
+                        <span className="font-mono text-[10px] text-sky-400 shrink-0">
+                          {nft.rarity}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
