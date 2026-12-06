@@ -310,6 +310,15 @@ export interface MetaverseLand {
   claimedAt: string | null;
 }
 
+export interface ValidatorApplication {
+  id: string;
+  name: string;
+  wallet: string;
+  stakeAmount: number;
+  status: 'QUEUED' | 'GENESIS_READY';
+  submittedAt: string;
+}
+
 export interface InfinityChainState {
   chainId: string;
   chainName: string;
@@ -349,6 +358,8 @@ export interface InfinityChainState {
   aiBot: TradingBotState;
   metaverseLands: MetaverseLand[];
   burnHistory: BurnRecord[];
+  mainnetGenesisTargetMs: number;
+  validatorApplications: ValidatorApplication[];
 }
 
 export function hashPqcSha3512(data: string, domain = 'INFINITY-CHAIN-1-SHA3-512'): string {
@@ -1125,5 +1136,7 @@ export function createInitialChainState(): InfinityChainState {
     aiBot: createDefaultAiBot(now),
     metaverseLands: createDefaultMetaverseGrid(now),
     burnHistory: [],
+    mainnetGenesisTargetMs: now + 7 * 86_400_000,
+    validatorApplications: [],
   };
 }

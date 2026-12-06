@@ -201,6 +201,18 @@ export default function DashboardPage() {
       {/* Intro & Primary Actions */}
       <section className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
         <div>
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            <Link
+              href="/mainnet"
+              className="inline-flex items-center gap-2 px-3 py-1 rounded-md bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 text-[11px] font-mono font-semibold hover:bg-emerald-500/25 transition-colors"
+            >
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              MAINNET PREPARATION - GENESIS SOON
+            </Link>
+            <span className="text-[11px] font-mono text-sky-400">
+              98% READY · 7D COUNTDOWN
+            </span>
+          </div>
           <p className="text-xs text-[var(--text-muted)]">
             Layer-1 <span className="font-mono text-sky-500">{state.chainId}</span> · {CONSENSUS_NAME} · Wallet:{' '}
             <span className="font-medium text-[var(--text-primary)]">{activeWallet.label}</span> (
@@ -210,11 +222,17 @@ export default function DashboardPage() {
             )
           </p>
           <h1 className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight">
-            Dashboard INFINITY CHAIN v3.3 · INFC Standalone
+            Dashboard INFINITY CHAIN v4.0 · INFC Standalone
           </h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <Link
+            href="/mainnet"
+            className="px-4 py-2 text-xs font-semibold text-emerald-950 bg-emerald-400 hover:bg-emerald-300 rounded-lg transition-colors whitespace-nowrap"
+          >
+            Mainnet Genesis - LIVE
+          </Link>
           <button
             type="button"
             onClick={() => mintFaucet(10_000)}
@@ -333,7 +351,10 @@ export default function DashboardPage() {
           <p className="mt-2 text-2xl font-mono tabular-nums font-semibold">
             #{state.blockHeight.toLocaleString()}
           </p>
-          <p className="mt-1 text-xs font-mono tabular-nums text-[var(--text-muted)]">
+          <p className="mt-1 text-[11px] font-mono tabular-nums text-emerald-400">
+            Testnet Block #{state.blockHeight.toLocaleString()} -&gt; Mainnet Block #1 Soon
+          </p>
+          <p className="mt-0.5 text-xs font-mono tabular-nums text-[var(--text-muted)]">
             Block Time 3s · Finality {state.finalityMs} ms (&lt;1s)
           </p>
         </div>

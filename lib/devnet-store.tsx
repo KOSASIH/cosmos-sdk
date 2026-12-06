@@ -21,6 +21,7 @@ import {
   type TradingBotState,
   type TradingBotTrade,
   type TxRecord,
+  type ValidatorApplication,
   type WalletAccount,
   type WalletProviderName,
   MAX_SUPPLY,
@@ -113,6 +114,11 @@ interface ChainContextValue {
   updateBotConfig: (buyBelowUsd: number, sellAboveUsd: number, tradeSizeInfc: number) => void;
   executeBotAction: (forcedPriceUsd?: number) => ActionResult<TradingBotTrade>;
   claimMetaverseLand: (landId: string) => ActionResult<MetaverseLand>;
+  joinAsValidator: (
+    name: string,
+    wallet: string,
+    stakeAmount: number
+  ) => ActionResult<ValidatorApplication>;
   exportStateJson: () => string;
   importStateJson: (jsonText: string) => ActionResult;
   resetChain: () => void;
@@ -266,6 +272,14 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
             kosasihProfile: parsed.kosasihProfile
               ? { ...fallback.kosasihProfile, ...parsed.kosasihProfile }
               : fallback.kosasihProfile,
+            mainnetGenesisTargetMs:
+              typeof parsed.mainnetGenesisTargetMs === 'number' &&
+              parsed.mainnetGenesisTargetMs > 0
+                ? parsed.mainnetGenesisTargetMs
+                : fallback.mainnetGenesisTargetMs,
+            validatorApplications: Array.isArray(parsed.validatorApplications)
+              ? parsed.validatorApplications
+              : [],
           });
         }
       }
@@ -2328,6 +2342,48 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
     return { ok: true, message: msg, data: claimedLand };
   };
 
+  const joinAsValidator = (
+    name: string,
+    wallet: string,
+    stakeAmount: number
+  ): ActionResult<ValidatorApplication> => {
+    const cleanName = name.trim();
+    const cleanWallet = wallet.trim();
+    if (!cleanName || cleanName.length < 2) {
+      const msg = 'Nama validator minimal 2 karakter.';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    if (!cleanWallet || (!cleanWallet.startsWith('infc1') && !cleanWallet.startsWith('cosmos1'))) {
+      const msg = 'Wallet harus berawalan infc1... atau cosmos1...';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    if (!Number.isFinite(stakeAmount) || stakeAmount < 1000) {
+      const msg = 'Minimal Stake Amount untuk Genesis Validator adalah 1,000 INFC.';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+
+    const appEntry: ValidatorApplication = {
+      id: `val-app-${Date.now()}`,
+      name: cleanName,
+      wallet: cleanWallet,
+      stakeAmount: Math.round(stakeAmount),
+      status: stakeAmount >= 100_000 ? 'GENESIS_READY' : 'QUEUED',
+      submittedAt: new Date().toISOString(),
+    };
+
+    setState((prev) => ({
+      ...prev,
+      validatorApplications: [appEntry, ...(prev.validatorApplications ?? [])],
+    }));
+
+    const msg = `Pendaftaran Validator "${cleanName}" (${stakeAmount.toLocaleString()} INFC) berhasil disimpan!`;
+    pushToast('success', msg);
+    return { ok: true, message: msg, data: appEntry };
+  };
+
   const exportStateJson = () => JSON.stringify(state, null, 2);
 
   const importStateJson = (jsonText: string): ActionResult => {
@@ -2413,6 +2469,7 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
         updateBotConfig,
         executeBotAction,
         claimMetaverseLand,
+        joinAsValidator,
         exportStateJson,
         importStateJson,
         resetChain,

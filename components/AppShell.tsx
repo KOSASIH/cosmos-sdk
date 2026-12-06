@@ -24,6 +24,7 @@ import {
   Search,
   Settings,
   ShieldCheck,
+  Sparkles,
   TrendingUp,
   UserCheck,
   Vote,
@@ -39,6 +40,13 @@ import {
 import { useDevnet } from '@/lib/devnet-store';
 
 const NAV_ITEMS = [
+  {
+    href: '/mainnet',
+    matchPaths: ['/mainnet'],
+    label: 'Mainnet Genesis - LIVE',
+    desc: 'T-Minus 7d, Genesis.json & Node Setup',
+    icon: Sparkles,
+  },
   {
     href: '/',
     matchPaths: ['/', '/dashboard'],
@@ -238,7 +246,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           onClick={() => setMobileOpen(false)}
           className="text-sm font-bold tracking-tight whitespace-nowrap shrink-0"
         >
-          INFINITY CHAIN <span className="text-sky-500 font-mono text-xs">v3.3</span>
+          INFINITY CHAIN <span className="text-sky-500 font-mono text-xs">v4.0</span>
         </Link>
         <button
           type="button"
@@ -580,7 +588,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div className="px-5 pt-3 pb-3 border-b border-[var(--border-hairline)] flex items-center justify-between gap-3">
               <div>
                 <div className="w-10 h-1 rounded-full bg-[var(--border-hairline)] mb-2" />
-                <h2 className="text-sm font-bold">Semua Menu INFINITY CHAIN v3.3</h2>
+                <h2 className="text-sm font-bold">Semua Menu INFINITY CHAIN v4.0</h2>
                 <p className="text-[11px] text-[var(--text-muted)]">
                   Pilih halaman untuk berpindah modul Layer-1
                 </p>
