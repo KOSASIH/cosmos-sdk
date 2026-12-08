@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { ShieldAlert, ShieldCheck } from 'lucide-react';
 import { useDevnet } from '@/lib/devnet-store';
 
@@ -45,13 +46,21 @@ export default function ValidatorsPage() {
           </h1>
         </div>
 
-        <button
-          type="button"
-          onClick={claimAllRewards}
-          className="px-4 py-2 text-xs font-semibold text-slate-950 bg-sky-400 hover:bg-sky-300 rounded-lg transition-colors whitespace-nowrap self-start"
-        >
-          Claim Semua Reward ({totalRewards.toFixed(4)} INFC)
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start">
+          <Link
+            href="/validator"
+            className="px-4 py-2 text-xs font-medium bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] border border-sky-500/40 text-sky-400 rounded-lg transition-colors whitespace-nowrap"
+          >
+            Konsensus &amp; Ajukan Validator →
+          </Link>
+          <button
+            type="button"
+            onClick={claimAllRewards}
+            className="px-4 py-2 text-xs font-semibold text-slate-950 bg-sky-400 hover:bg-sky-300 rounded-lg transition-colors whitespace-nowrap"
+          >
+            Claim Semua Reward ({totalRewards.toFixed(4)} INFC)
+          </button>
+        </div>
       </div>
 
       {/* Ringkasan & Detail Validator Terpilih */}

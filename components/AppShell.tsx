@@ -5,27 +5,34 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   ArrowLeftRight,
+  Award,
   Bell,
   BookOpen,
   Bot,
   Coins,
+  FileSearch,
   FileText,
   Flame,
   Gamepad2,
   Globe2,
   Image as ImageIcon,
+  KeyRound,
   LayoutDashboard,
   Map,
   Menu,
   MessageSquare,
+  Milestone,
   Repeat,
   Rocket,
   RotateCcw,
   Search,
   Settings,
+  ShieldAlert,
   ShieldCheck,
+  Sliders,
   Sparkles,
   TrendingUp,
+  Upload,
   UserCheck,
   Vote,
   Wallet,
@@ -36,6 +43,7 @@ import {
   HEADER_TITLE,
   type WalletProviderName,
   deriveCosmosAddress,
+  formatInfc,
 } from '@/lib/infinity_engine';
 import { useDevnet } from '@/lib/devnet-store';
 
@@ -155,9 +163,58 @@ const NAV_ITEMS = [
   {
     href: '/validators',
     matchPaths: ['/validators'],
-    label: 'Validators',
+    label: 'Genesis Validators',
     desc: '5 validator PQC & slashing',
     icon: ShieldCheck,
+  },
+  {
+    href: '/validator',
+    matchPaths: ['/validator'],
+    label: 'Konsensus & Reward',
+    desc: 'Ajukan validator & reward mingguan 0.5%',
+    icon: Award,
+  },
+  {
+    href: '/wallet/backup',
+    matchPaths: ['/wallet/backup'],
+    label: 'Backup & Keamanan',
+    desc: 'Seed 12 kata, PIN 6-digit & Panic Freeze',
+    icon: KeyRound,
+  },
+  {
+    href: '/wallet/import',
+    matchPaths: ['/wallet/import'],
+    label: 'Import Wallet',
+    desc: 'Pulihkan akun dari Seed Phrase 12 kata',
+    icon: Upload,
+  },
+  {
+    href: '/security-log',
+    matchPaths: ['/security-log'],
+    label: 'Security Log',
+    desc: 'Catatan login, PIN, freeze & spam',
+    icon: ShieldAlert,
+  },
+  {
+    href: '/roadmap-chain',
+    matchPaths: ['/roadmap-chain'],
+    label: 'Roadmap 3 Tahun',
+    desc: 'Desentralisasi 5 -> 11 -> 21 validator',
+    icon: Milestone,
+  },
+  {
+    href: '/admin',
+    matchPaths: ['/admin'],
+    label: 'Admin Founder',
+    desc: 'Mint, Burn, Ban & Kontrol Kas Chain',
+    icon: Sliders,
+  },
+  {
+    href: '/audit-chain',
+    matchPaths: ['/audit-chain'],
+    label: 'Audit 10 Domain',
+    desc: 'Rekonsiliasi 1M INFC & Tes API',
+    icon: FileSearch,
   },
   {
     href: '/whitepaper',
@@ -319,17 +376,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </option>
           ))}
         </select>
-        <div className="flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-[var(--text-muted)]">
-          <span className="truncate">
-            {activeWallet.balance.toLocaleString()} {state.nativeCoin}
-          </span>
-          <Link
-            href="/profile"
-            onClick={() => setMobileOpen(false)}
-            className="text-sky-400 hover:underline shrink-0"
-          >
-            Profile →
-          </Link>
+        <div className="space-y-1 text-[11px] font-mono tabular-nums text-[var(--text-muted)]">
+          <div className="flex items-center justify-between gap-2">
+            <span className="truncate font-semibold text-sky-400">
+              {formatInfc(activeWallet.balance)} {state.nativeCoin}
+            </span>
+            <Link
+              href="/wallet/backup"
+              onClick={() => setMobileOpen(false)}
+              className="text-sky-400 hover:underline shrink-0"
+            >
+              Keamanan →
+            </Link>
+          </div>
+          <div className="flex items-center justify-between gap-2 text-[10px]">
+            <span>WORLD: {formatInfc(activeWallet.balanceWorld)}</span>
+            <span>CHAIN: {formatInfc(activeWallet.balanceChain)}</span>
+          </div>
         </div>
       </div>
     </div>
@@ -510,9 +573,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="px-4 sm:px-6 py-2.5 border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)] flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="font-semibold text-amber-500">{DISCLAIMER_TEXT}</span>
           <span className="font-mono tabular-nums text-[var(--text-muted)]">
-            Block #{state.blockHeight.toLocaleString()} · {activeWallet.balance.toLocaleString()} INFC
+            Block #{state.blockHeight.toLocaleString()} · {formatInfc(activeWallet.balance)} INFC (W:{' '}
+            {formatInfc(activeWallet.balanceWorld)} · C: {formatInfc(activeWallet.balanceChain)})
           </span>
         </div>
+
+        {/* Live Panic Freeze Alert Banner */}
+        {activeWallet.isFrozen && (
+          <div className="px-4 sm:px-6 py-2.5 border-b border-red-500/40 bg-red-500/15 flex flex-wrap items-center justify-between gap-2 text-xs text-red-200">
+            <span className="font-semibold flex items-center gap-2">
+              <ShieldAlert className="w-4 h-4 text-red-400 shrink-0" />
+              PANIC FREEZE AKTIF: Wallet {activeWallet.label} sedang dibekukan. Semua transfer dan
+              withdraw diblokir sampai dibuka kembali.
+            </span>
+            <Link
+              href="/wallet/backup"
+              className="px-3 py-1 rounded-md bg-red-600 hover:bg-red-500 text-white font-semibold whitespace-nowrap"
+            >
+              Kelola / Unfreeze →
+            </Link>
+          </div>
+        )}
 
         <main className="flex-1 px-4 sm:px-6 py-6 pb-24 lg:pb-8 max-w-7xl w-full mx-auto">
           {children}
@@ -735,10 +816,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <p className="font-mono text-[11px] break-all text-[var(--text-muted)]">
                 Layer-1: {activeWallet.address}
               </p>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[var(--text-muted)]">
+                <span>Saldo WORLD: {formatInfc(activeWallet.balanceWorld)} INFC</span>
+                <span>Saldo CHAIN: {formatInfc(activeWallet.balanceChain)} INFC</span>
+              </div>
               <div className="pt-2 border-t border-[var(--border-hairline)] grid grid-cols-5 gap-2 font-mono tabular-nums text-[11px]">
                 <div>
                   <span className="text-[var(--text-muted)] block">INFC</span>
-                  <span className="font-semibold text-sky-500">{activeWallet.balance.toLocaleString()}</span>
+                  <span className="font-semibold text-sky-500">{formatInfc(activeWallet.balance)}</span>
                 </div>
                 <div>
                   <span className="text-[var(--text-muted)] block">USDT</span>

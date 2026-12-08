@@ -13,7 +13,7 @@ import {
   Share2,
   ShieldCheck,
 } from 'lucide-react';
-import { MAX_SUPPLY } from '@/lib/infinity_engine';
+import { MAX_SUPPLY, TOKENOMICS_ALLOCATION, formatInfc } from '@/lib/infinity_engine';
 import { useDevnet } from '@/lib/devnet-store';
 
 function buildValidPdfBlob(lines: string[]): Blob {
@@ -107,28 +107,33 @@ export default function WhitepaperPage() {
       `- Validator Genesis: ${bondedCount}/5 Validator aktif (ML-DSA-65, SLH-DSA, ML-KEM-1024)`,
       '- Keamanan Transaksi: Digest SHA3-512 pada setiap transaksi & blok',
       '',
-      '3. TOKENOMICS & DEFLATION BURN ENGINE',
-      `- Total Genesis Supply: ${MAX_SUPPLY.toLocaleString()} INFC`,
+      '3. TOKENOMICS 1B INFC & DEFLATION BURN ENGINE',
+      `- Total Genesis Supply (MAX_SUPPLY): ${MAX_SUPPLY.toLocaleString()} INFC`,
+      `- 40% Reward Kerja/Misi: ${TOKENOMICS_ALLOCATION.workReward.toLocaleString()} INFC`,
+      `- 20% Staking & Vault: ${TOKENOMICS_ALLOCATION.stakingVault.toLocaleString()} INFC`,
+      `- 15% Kas World/Chain: ${TOKENOMICS_ALLOCATION.kasChain.toLocaleString()} INFC`,
+      `- 15% Founder (Locked 2 Tahun): ${TOKENOMICS_ALLOCATION.founderLocked.toLocaleString()} INFC`,
+      `- 10% Awal & Airdrop: ${TOKENOMICS_ALLOCATION.initialAirdrop.toLocaleString()} INFC`,
+      `- Pembagian Fee Jaringan: 50% Validator Aktif / 50% Kas Chain`,
       `- Supply After Burn: ${supplyAfterBurn.toLocaleString()} INFC (Burned: ${state.burnedSupply.toLocaleString()} INFC)`,
-      '- Auto-Burn DEX Swap: 0.1% dari volume swap dibakar otomatis',
-      '- Auto-Burn NFT Sale: 0.5% dari transaksi jual-beli NFT dibakar otomatis',
-      '- Auto-Burn Transfer: 0.01 INFC dibakar otomatis setiap transfer on-chain',
+      '- Auto-Burn DEX Swap: 0.1% | NFT Sale: 0.5% | Transfer: 0.01 INFC',
+      '- Keamanan v3.0.0: Alamat infc1... (43 kar), PIN 6-digit, Auto-Lock 15m, Panic Freeze & Audit 10 Domain',
       '',
       '4. ECOSYSTEM MODULES',
       '- DEX Infinity Swap: AMM likuiditas INFC, INFT, ATOM, OSMO + Candlestick live',
       '- NFT Marketplace: Minting, listing, royalti, dan auto-burn 0.5%',
-      '- Cross-Chain Bridge (x/ibc): INFC <-> USDT, ETH, SOL, BTC, BNB, ATOM, OSMO, INFT',
+      '- Cross-Chain Bridge (x/ibc): WORLD <-> CHAIN (0 Fee) & INFC <-> USDT, ETH, SOL, BTC, BNB, ATOM, OSMO',
       '- Infinity Game: Click-to-Earn (+1 INFC per klik + bonus siklus 10 klik)',
       '- Infinity Metaverse: Peta Virtual 5x5 + 3D Land (Genesis City, Validator Island, DEX Plaza)',
       '- AI Trading Bot & AI Super Command Center: Auto-Buy/Sell & Oracle Health 98/100',
       '',
       '5. ROADMAP',
       '- v1.0 - v2.0 (DONE): Core Layer-1, 5 PQC Validators, DEX, Launchpad, Game & Social',
-      '- v3.0 - v3.2 (DONE): AI Bot, Metaverse 5x5, Burn Engine, Explorer Pro, INFC Standalone',
-      '- v3.3 (DONE): Official Whitepaper, KOSASIH Profile & Validator ID Card, Full Menu Polish',
-      '- MAINNET NEXT: Mainnet Genesis Launch, External PQC Audit & Cross-Chain Liquidity',
+      '- v3.0 - v3.3 (DONE): AI Bot, Metaverse 5x5, Burn Engine, Explorer Pro, Whitepaper, Profile & ID Card',
+      '- v3.0.0 FINAL PATCH (DONE): Keamanan 10 Lapis, Tokenomics 1B Terkunci, Validator Konsensus & Audit API',
+      '- MAINNET NEXT: Desentralisasi Tahun 1-3 (5 -> 11 -> 21 Validators), Mainnet Genesis & PQC Audit',
       '',
-      'Disclaimer: SIMULASI DEVNET INFINITY CHAIN - Bukan Mainnet, Bukan PQC Asli.',
+      'Disclaimer: INFINITY CHAIN berdiri sendiri, TIDAK terhubung ke Pi Network. Simulasi Devnet.',
     ];
 
     const blob = buildValidPdfBlob(lines);
@@ -286,17 +291,40 @@ export default function WhitepaperPage() {
       </section>
 
       {/* 3. Tokenomics */}
-      <section className="rounded-xl border border-amber-500/30 bg-[var(--bg-surface)] p-6 space-y-4">
+      <section className="rounded-xl border border-amber-500/30 bg-[var(--bg-surface)] p-6 space-y-5">
         <div className="flex items-center gap-2.5">
           <Flame className="w-5 h-5 text-amber-400 shrink-0" />
           <h2 className="text-base font-bold">
-            3. Tokenomics — Supply 1B INFC &amp; Deflation Burn Engine
+            3. Tokenomics — Supply 1B INFC Terkunci &amp; Deflation Burn Engine
           </h2>
         </div>
         <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
-          Total pasokan genesis adalah <strong>1,000,000,000 INFC</strong> dengan mekanisme deflasi
-          otomatis (Burn Engine) di setiap aktivitas inti jaringan:
+          Total pasokan genesis maksimal adalah <strong>1.000.000.000,00 INFC</strong> (tidak dapat
+          melebihi batas keras 1 Miliar) dengan pembagian 5 alokasi resmi dan mekanisme{' '}
+          <strong>Fee 50% Validator Aktif / 50% Kas Chain</strong>:
         </p>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
+          {[
+            ['40% Reward Kerja', TOKENOMICS_ALLOCATION.workReward, 'Misi, Event & Produktivitas'],
+            ['20% Staking & Vault', TOKENOMICS_ALLOCATION.stakingVault, 'Bunga Chain Stake 2-25% & Vault 40%'],
+            ['15% Kas World/Chain', TOKENOMICS_ALLOCATION.kasChain, 'Cadangan Operasi & Likuiditas'],
+            ['15% Founder (Locked)', TOKENOMICS_ALLOCATION.founderLocked, 'Terkunci 2 Tahun On-Chain'],
+            ['10% Awal & Airdrop', TOKENOMICS_ALLOCATION.initialAirdrop, 'Launching & Airdrop Komunitas'],
+          ].map(([label, amount, note]) => (
+            <div
+              key={String(label)}
+              className="rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] p-3.5"
+            >
+              <p className="font-semibold text-sky-400">{label}</p>
+              <p className="mt-1 font-mono font-bold tabular-nums text-[var(--text-primary)]">
+                {formatInfc(Number(amount))} INFC
+              </p>
+              <p className="mt-1 text-[11px] text-[var(--text-muted)]">{note}</p>
+            </div>
+          ))}
+        </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
           <div className="rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] p-4">
             <p className="font-mono font-bold text-amber-400 text-base">0.1% Auto-Burn</p>
@@ -316,9 +344,21 @@ export default function WhitepaperPage() {
             <p className="font-mono font-bold text-amber-400 text-base">0.01 INFC</p>
             <p className="mt-1 font-medium">Setiap Transfer</p>
             <p className="mt-1 text-[var(--text-muted)]">
-              Biaya deflasi tetap yang langsung menurunkan total supply.
+              Biaya deflasi tetap + pembagian Fee 50% Validator / 50% Kas Chain.
             </p>
           </div>
+        </div>
+
+        <div className="rounded-lg bg-sky-500/10 border border-sky-500/30 p-4 text-xs space-y-1">
+          <p className="font-semibold text-sky-400">
+            Arsitektur Keamanan 10 Lapis (v3.0.0 Final Patch)
+          </p>
+          <p className="text-[var(--text-secondary)]">
+            Alamat wajib 43 karakter <span className="font-mono">infc1...</span>, enkripsi Seed
+            12 kata dengan PBKDF2/SHA3-512, PIN 6-digit dengan proteksi brute-force &amp; Auto-Lock
+            15 menit, Limit Withdraw Harian + Whitelist, Anti-Salah-Kirim, Panic Freeze, serta Audit
+            10 Domain &amp; Rekonsiliasi Supply Real-Time.
+          </p>
         </div>
       </section>
 

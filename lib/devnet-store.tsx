@@ -2,12 +2,19 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import {
+  type AdminLogEntry,
   type AnomalyLog,
   type AppLanguage,
   type AppTheme,
+  type BlockSummary,
   type BridgeChain,
   type BridgeTransfer,
   type BurnRecord,
+  type ChainAnnouncement,
+  type ChainFeeConfig,
+  type ChainLoanPosition,
+  type ChainStakePosition,
+  type ChainVaultPosition,
   type DeployedDApp,
   type DexToken,
   type GovProposal,
@@ -16,6 +23,7 @@ import {
   type LaunchpadProject,
   type MetaverseLand,
   type NftRarity,
+  type SecurityLogEntry,
   type SocialPost,
   type SwapRecord,
   type TradingBotState,
@@ -24,8 +32,13 @@ import {
   type ValidatorApplication,
   type WalletAccount,
   type WalletProviderName,
+  FOUNDER_ADDRESS,
+  FOUNDER_USERNAME,
+  LEGACY_STORAGE_KEY_CHAIN,
   MAX_SUPPLY,
   STORAGE_KEY_CHAIN,
+  computeBlockHash,
+  computeMerkleRoot,
   createDefaultAiBot,
   createDefaultGovernance,
   createDefaultLaunchpadProjects,
@@ -34,12 +47,27 @@ import {
   createInitialCandles,
   createInitialChainState,
   deriveCosmosAddress,
+  deriveInfinityTxHash,
   deriveTxHash,
   detectAnomalyAi,
   hashPqcSha3512,
   predictFeeAi,
   quoteDexSwap,
+  relinkBlocksContinuity,
+  roundInfc,
 } from '@/lib/infinity_engine';
+import {
+  decryptSeedPhrase,
+  deriveWalletKeysFromSeed,
+  encryptSeedPhrase,
+  generateRandomSaltHex,
+  generateSeedPhrase12,
+  hashPin,
+  isValidInfinityAddress,
+  signChainTransaction,
+  validateSeedPhrase12,
+  verifyPinHash,
+} from '@/lib/infinity_crypto';
 
 export interface ToastMessage {
   id: string;
@@ -57,6 +85,10 @@ interface ChainContextValue {
   state: InfinityChainState;
   hydrated: boolean;
   activeWallet: WalletAccount;
+  sessionUnlocked: boolean;
+  unlockSessionWithPin: (pin: string) => ActionResult;
+  lockSessionNow: () => void;
+  touchSessionActivity: () => void;
   toasts: ToastMessage[];
   dismissToast: (id: string) => void;
   setActiveWallet: (address: string) => void;
@@ -67,9 +99,56 @@ interface ChainContextValue {
   profilePhoto: string | null;
   updateProfilePhoto: (photoDataUrl: string | null, silentToast?: boolean) => ActionResult;
   updateKosasihProfile: (name: string, bio: string, photoDataUrl?: string | null) => ActionResult;
+  createWalletWithSeed: (label: string, pin: string) => ActionResult<{ wallet: WalletAccount; seedPhrase: string }>;
+  importWalletFromSeed: (seedPhrase: string, label: string, newPin: string) => ActionResult<WalletAccount>;
+  setupWalletPin: (pin: string, existingSeedPhrase?: string) => ActionResult;
+  changeWalletPin: (oldPin: string, newPin: string) => ActionResult;
+  revealSeedPhraseWithPin: (pin: string) => ActionResult<string>;
+  toggleBiometric: (enabled: boolean) => void;
+  addWhitelistAddress: (address: string, label: string, pin: string) => ActionResult;
+  removeWhitelistAddress: (address: string) => ActionResult;
+  updateDailyWithdrawLimit: (newLimit: number, pin: string) => ActionResult;
+  panicFreezeAccount: () => ActionResult;
+  unfreezeAccount: (pin: string, password: string, email: string) => ActionResult;
+  executeSecuredTransfer: (input: {
+    toAddress: string;
+    amount: number;
+    memo: string;
+    channel: 'WORLD' | 'CHAIN' | 'WITHDRAW';
+    pin: string;
+    confirmedCheck: boolean;
+    useBiometric?: boolean;
+  }) => ActionResult<TxRecord>;
+  processDelayedTx: (txHash: string, bypassWaitSim?: boolean) => ActionResult;
+  bridgeWorldChain: (
+    direction: 'WORLD_TO_CHAIN' | 'CHAIN_TO_WORLD',
+    amount: number,
+    pin?: string
+  ) => ActionResult<TxRecord>;
+  stakeChain: (planDays: 7 | 30 | 90, amount: number, pin?: string) => ActionResult<ChainStakePosition>;
+  cancelStakeChain: (stakeId: string, pin?: string) => ActionResult;
+  lockVaultChain: (amount: number, pin?: string) => ActionResult<ChainVaultPosition>;
+  forceOpenVault: (vaultId: string, pin?: string) => ActionResult;
+  borrowChainLoan: (
+    collateralInfc: number,
+    tenorDays: 7 | 30,
+    pin?: string
+  ) => ActionResult<ChainLoanPosition>;
+  repayChainLoan: (loanId: string, pin?: string) => ActionResult;
+  defaultSeizeLoan: (loanId: string) => ActionResult;
+  applyAsTrustedValidator: (moniker: string) => ActionResult;
+  removeTrustedValidator: (operatorAddress: string) => ActionResult;
+  distributeValidatorRewards: () => ActionResult;
+  checkOfflineValidators7Days: () => ActionResult;
+  adminMintInfc: (toAddress: string, amount: number, reason: string) => ActionResult;
+  adminBurnInfc: (amount: number, reason: string) => ActionResult;
+  adminAirdropInfc: (target: 'ALL' | string, amountEach: number, reason: string) => ActionResult;
+  adminUpdateFees: (fees: ChainFeeConfig) => ActionResult;
+  adminToggleBanWallet: (targetAddress: string, banned: boolean, reason: string) => ActionResult;
+  adminPostAnnouncement: (title: string, body: string) => ActionResult;
   advanceBlock: (silent?: boolean) => void;
   mintFaucet: (amount?: number) => ActionResult;
-  burnInfc: (amount: number) => ActionResult;
+  burnInfc: (amount: number, reason?: string) => ActionResult;
   transferInfc: (toAddress: string, amount: number, memo: string) => ActionResult<TxRecord>;
   delegateInfc: (validatorAddr: string, amount: number) => ActionResult;
   undelegateInfc: (validatorAddr: string, amount: number) => ActionResult;
@@ -140,11 +219,46 @@ const BRIDGE_META: Record<string, { fee: number; eta: number }> = {
 
 const PROFILE_PHOTO_KEY = 'infc_profile_photo';
 
+function applyWalletInfcDelta(
+  w: WalletAccount,
+  delta: number,
+  bucket: 'CHAIN' | 'WORLD' = 'CHAIN'
+): WalletAccount {
+  const cleanDelta = roundInfc(delta);
+  let nextWorld = roundInfc(w.balanceWorld ?? 0);
+  let nextChain = roundInfc(w.balanceChain ?? w.balance);
+  if (cleanDelta >= 0) {
+    if (bucket === 'WORLD') nextWorld = roundInfc(nextWorld + cleanDelta);
+    else nextChain = roundInfc(nextChain + cleanDelta);
+  } else {
+    const debit = roundInfc(-cleanDelta);
+    if (bucket === 'WORLD') {
+      const dWorld = Math.min(nextWorld, debit);
+      const dChain = Math.min(nextChain, roundInfc(debit - dWorld));
+      nextWorld = roundInfc(nextWorld - dWorld);
+      nextChain = roundInfc(nextChain - dChain);
+    } else {
+      const dChain = Math.min(nextChain, debit);
+      const dWorld = Math.min(nextWorld, roundInfc(debit - dChain));
+      nextChain = roundInfc(nextChain - dChain);
+      nextWorld = roundInfc(nextWorld - dWorld);
+    }
+  }
+  return {
+    ...w,
+    balanceWorld: nextWorld,
+    balanceChain: nextChain,
+    balance: roundInfc(nextWorld + nextChain),
+  };
+}
+
 export function DevnetProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<InfinityChainState>(() => createInitialChainState());
   const [profilePhoto, setProfilePhoto] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [sessionUnlocked, setSessionUnlocked] = useState(true);
+  const lastActivityRef = React.useRef<number>(Date.now());
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -171,7 +285,10 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
       if (savedPhoto && savedPhoto.startsWith('data:image/')) {
         setProfilePhoto(savedPhoto);
       }
-      const raw = window.localStorage.getItem(STORAGE_KEY_CHAIN);
+      // Consolidate localStorage: read V3 key first, or migrate seamlessly from legacy key
+      const rawV3 = window.localStorage.getItem(STORAGE_KEY_CHAIN);
+      const rawLegacy = !rawV3 ? window.localStorage.getItem(LEGACY_STORAGE_KEY_CHAIN) : null;
+      const raw = rawV3 || rawLegacy;
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<InfinityChainState>;
         if (parsed && parsed.chainId === 'infinity-chain-1' && Array.isArray(parsed.validators)) {
@@ -197,6 +314,77 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
             ? [...parsed.governance!, prop3]
             : parsed.governance!;
 
+          const migratedWallets: WalletAccount[] = (parsed.wallets ?? fallback.wallets).map((w) => {
+            const { piBalance: _removedPi, ...rest } = w as WalletAccount & { piBalance?: number };
+            void _removedPi;
+            const totalBal = roundInfc(typeof w.balance === 'number' ? w.balance : 0);
+            const hasSplit =
+              typeof w.balanceWorld === 'number' && typeof w.balanceChain === 'number';
+            const balanceWorld = hasSplit
+              ? roundInfc(w.balanceWorld)
+              : roundInfc(totalBal * 0.6);
+            const balanceChain = hasSplit
+              ? roundInfc(w.balanceChain)
+              : roundInfc(totalBal - balanceWorld);
+            return {
+              ...rest,
+              cosmosAddress: w.cosmosAddress ?? deriveCosmosAddress(w.address),
+              balanceWorld,
+              balanceChain,
+              balance: roundInfc(balanceWorld + balanceChain),
+              nonce: typeof w.nonce === 'number' ? w.nonce : 0,
+              whitelist: Array.isArray(w.whitelist) ? w.whitelist : [],
+              dailyWithdrawnInfc:
+                typeof w.dailyWithdrawnInfc === 'number' ? w.dailyWithdrawnInfc : 0,
+              dailyLimitDate: w.dailyLimitDate ?? new Date(nowMs).toISOString().slice(0, 10),
+              dailyWithdrawLimitInfc:
+                typeof w.dailyWithdrawLimitInfc === 'number'
+                  ? w.dailyWithdrawLimitInfc
+                  : w.address === FOUNDER_ADDRESS
+                  ? 5_000_000
+                  : 500,
+              isFrozen: Boolean(w.isFrozen),
+              isBanned: Boolean(w.isBanned),
+              isFounder: Boolean(w.isFounder || w.address === FOUNDER_ADDRESS),
+              ratingScore: typeof w.ratingScore === 'number' ? w.ratingScore : 4.9,
+              inftBalance: typeof w.inftBalance === 'number' ? w.inftBalance : 8_500,
+              atomBalance: typeof w.atomBalance === 'number' ? w.atomBalance : 420,
+              osmoBalance: typeof w.osmoBalance === 'number' ? w.osmoBalance : 1_850,
+              usdtBalance: typeof w.usdtBalance === 'number' ? w.usdtBalance : 10_000,
+              ethBalance: typeof w.ethBalance === 'number' ? w.ethBalance : 5.5,
+              solBalance: typeof w.solBalance === 'number' ? w.solBalance : 14.5,
+              btcBalance: typeof w.btcBalance === 'number' ? w.btcBalance : 0.125,
+            };
+          });
+
+          const normalizedTxs: TxRecord[] = (parsed.txs ?? fallback.txs).map((tx) => ({
+            ...tx,
+            status: tx.status ?? 'Confirmed',
+            confirmations: tx.confirmations ?? 6,
+          }));
+
+          const relinkedBlocks = relinkBlocksContinuity(
+            Array.isArray(parsed.blocks) && parsed.blocks.length > 0
+              ? parsed.blocks
+              : fallback.blocks,
+            normalizedTxs
+          );
+
+          const migratedValidators = (parsed.validators ?? fallback.validators).map((v, idx) => ({
+            ...v,
+            ownerAddress:
+              v.ownerAddress ??
+              (idx === 0
+                ? FOUNDER_ADDRESS
+                : idx === 1
+                ? 'infc1sentinel_node_ops'
+                : undefined),
+            isFounder: Boolean(v.isFounder || idx === 0),
+            blocksValidated: v.blocksValidated ?? 800 - idx * 40,
+            lastActiveAt: v.lastActiveAt ?? new Date(nowMs).toISOString(),
+            offlineDays: v.offlineDays ?? 0,
+          }));
+
           setState({
             ...fallback,
             ...parsed,
@@ -204,21 +392,10 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
               parsed.connectedProvider === undefined
                 ? fallback.connectedProvider
                 : parsed.connectedProvider,
-            wallets: (parsed.wallets ?? fallback.wallets).map((w) => {
-              const { piBalance: _removedPi, ...rest } = w as WalletAccount & { piBalance?: number };
-              void _removedPi;
-              return {
-                ...rest,
-                cosmosAddress: w.cosmosAddress ?? deriveCosmosAddress(w.address),
-                inftBalance: typeof w.inftBalance === 'number' ? w.inftBalance : 8_500,
-                atomBalance: typeof w.atomBalance === 'number' ? w.atomBalance : 420,
-                osmoBalance: typeof w.osmoBalance === 'number' ? w.osmoBalance : 1_850,
-                usdtBalance: typeof w.usdtBalance === 'number' ? w.usdtBalance : 10_000,
-                ethBalance: typeof w.ethBalance === 'number' ? w.ethBalance : 5.5,
-                solBalance: typeof w.solBalance === 'number' ? w.solBalance : 14.5,
-                btcBalance: typeof w.btcBalance === 'number' ? w.btcBalance : 0.125,
-              };
-            }),
+            wallets: migratedWallets,
+            validators: migratedValidators,
+            blocks: relinkedBlocks,
+            txs: normalizedTxs,
             bridge: Array.isArray(parsed.bridge)
               ? parsed.bridge.filter(
                   (b) =>
@@ -280,6 +457,29 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
             validatorApplications: Array.isArray(parsed.validatorApplications)
               ? parsed.validatorApplications
               : [],
+            chainStakes: Array.isArray(parsed.chainStakes) ? parsed.chainStakes : [],
+            chainVaults:
+              Array.isArray(parsed.chainVaults) && parsed.chainVaults.length > 0
+                ? parsed.chainVaults
+                : fallback.chainVaults,
+            chainLoans: Array.isArray(parsed.chainLoans) ? parsed.chainLoans : [],
+            securityLogs:
+              Array.isArray(parsed.securityLogs) && parsed.securityLogs.length > 0
+                ? parsed.securityLogs
+                : fallback.securityLogs,
+            adminLogs:
+              Array.isArray(parsed.adminLogs) && parsed.adminLogs.length > 0
+                ? parsed.adminLogs
+                : fallback.adminLogs,
+            validatorRewardLogs: Array.isArray(parsed.validatorRewardLogs)
+              ? parsed.validatorRewardLogs
+              : [],
+            announcements:
+              Array.isArray(parsed.announcements) && parsed.announcements.length > 0
+                ? parsed.announcements
+                : fallback.announcements,
+            feeConfig: parsed.feeConfig ?? fallback.feeConfig,
+            tokenomics: parsed.tokenomics ?? fallback.tokenomics,
           });
         }
       }
@@ -320,11 +520,28 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
         const proposer =
           bonded[nextHeight % Math.max(1, bonded.length)]?.moniker ?? 'KOSASIH Genesis';
 
-        const newBlock = {
+        const prevBlock = prev.blocks[0];
+        const previousHash = prevBlock ? prevBlock.hash : 'GENESIS-00000000000000000000000000000000';
+        const txHashesForBlock = [deriveInfinityTxHash('TRX', `tick:${nextHeight}:${nowIso}`)];
+        const merkleRoot = computeMerkleRoot(txHashesForBlock);
+        const hash = computeBlockHash({
           height: nextHeight,
-          hash: deriveTxHash(`infc-block:${nextHeight}:${nowIso}`),
+          previousHash,
+          merkleRoot,
           proposer,
           txCount: Math.floor(Math.random() * 4) + 1,
+          totalFee: 0,
+          timestamp: nowIso,
+        });
+
+        const newBlock: BlockSummary = {
+          height: nextHeight,
+          previousHash,
+          hash,
+          merkleRoot,
+          proposer,
+          txCount: Math.floor(Math.random() * 4) + 1,
+          totalFee: 0,
           tps: nextTps,
           blockTimeMs: 3000,
           finalityMs,
@@ -459,6 +676,44 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
     },
     [pushToast]
   );
+
+  // Auto-Lock session after 15 minutes of inactivity
+  useEffect(() => {
+    if (!hydrated) return;
+    const bump = () => {
+      lastActivityRef.current = Date.now();
+    };
+    window.addEventListener('pointerdown', bump);
+    window.addEventListener('keydown', bump);
+    const timer = setInterval(() => {
+      const inactiveMs = Date.now() - lastActivityRef.current;
+      const hasPin = Boolean(
+        state.wallets.find((w) => w.address === state.activeWalletAddress)?.pinHash
+      );
+      if (hasPin && sessionUnlocked && inactiveMs >= 15 * 60 * 1000) {
+        setSessionUnlocked(false);
+        setState((prev) => ({
+          ...prev,
+          securityLogs: [
+            {
+              id: `sec-${Date.now()}`,
+              category: 'SESSION_LOCK' as const,
+              walletAddress: prev.activeWalletAddress,
+              detail: 'Sesi Wallet dikunci otomatis setelah 15 menit tidak ada aktivitas.',
+              severity: 'INFO' as const,
+              timestamp: new Date().toISOString(),
+            },
+            ...(prev.securityLogs ?? []),
+          ].slice(0, 120),
+        }));
+      }
+    }, 30_000);
+    return () => {
+      window.removeEventListener('pointerdown', bump);
+      window.removeEventListener('keydown', bump);
+      clearInterval(timer);
+    };
+  }, [hydrated, sessionUnlocked, state.activeWalletAddress, state.wallets]);
 
   // Auto-block & candlestick update every 3 seconds
   useEffect(() => {
@@ -595,76 +850,154 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
   };
 
   const mintFaucet = (amount = 10_000): ActionResult => {
-    if (amount <= 0 || state.circulatingSupply + amount > MAX_SUPPLY) {
-      const msg = 'Melebihi total supply 1,000,000,000 INFC.';
+    const cleanAmount = roundInfc(amount);
+    if (cleanAmount <= 0 || cleanAmount > state.tokenomics.unissuedPoolInfc) {
+      const msg = 'Total Supply akan melebihi 1 Miliar.';
       pushToast('error', msg);
       return { ok: false, message: msg };
     }
     const nextHeight = state.blockHeight + 1;
     const nowIso = new Date().toISOString();
-    const txHash = deriveTxHash(`mint:${nextHeight}:${activeWallet.address}:${nowIso}`);
-    setState((prev) => ({
-      ...prev,
-      blockHeight: nextHeight,
-      circulatingSupply: Number((prev.circulatingSupply + amount).toFixed(4)),
-      wallets: prev.wallets.map((w) =>
-        w.address === activeWallet.address
-          ? { ...w, balance: Number((w.balance + amount).toFixed(4)) }
-          : w
-      ),
-      txs: [
-        {
-          txHash,
-          blockNumber: nextHeight,
-          timestamp: nowIso,
-          type: 'MINT',
-          from: 'x/bank:faucet',
-          to: activeWallet.address,
-          amount,
-          fee: 0,
-          sha3512Digest: hashPqcSha3512(txHash),
-          pqcVerified: true,
-          memo: 'Faucet Mint +10,000 INFC',
+    const txHash = deriveInfinityTxHash('MINT', `${nextHeight}:${activeWallet.address}:${nowIso}`);
+    setState((prev) => {
+      const prevHash = prev.blocks[0]?.hash ?? 'GENESIS-00000000000000000000000000000000';
+      const merkleRoot = computeMerkleRoot([txHash]);
+      const blockHash = computeBlockHash({
+        height: nextHeight,
+        previousHash: prevHash,
+        merkleRoot,
+        proposer: 'KOSASIH Genesis',
+        txCount: 1,
+        totalFee: 0,
+        timestamp: nowIso,
+      });
+      return {
+        ...prev,
+        blockHeight: nextHeight,
+        circulatingSupply: roundInfc(prev.circulatingSupply + cleanAmount),
+        tokenomics: {
+          ...prev.tokenomics,
+          unissuedPoolInfc: roundInfc(prev.tokenomics.unissuedPoolInfc - cleanAmount),
         },
-        ...prev.txs,
-      ],
-    }));
-    const msg = `Mint +${amount.toLocaleString()} INFC ke ${activeWallet.label} berhasil.`;
+        wallets: prev.wallets.map((w) => {
+          if (w.address !== activeWallet.address) return w;
+          const nextChain = roundInfc(w.balanceChain + cleanAmount);
+          return {
+            ...w,
+            balanceChain: nextChain,
+            balance: roundInfc(w.balanceWorld + nextChain),
+          };
+        }),
+        blocks: [
+          {
+            height: nextHeight,
+            previousHash: prevHash,
+            hash: blockHash,
+            merkleRoot,
+            proposer: 'KOSASIH Genesis',
+            txCount: 1,
+            totalFee: 0,
+            tps: prev.tps,
+            blockTimeMs: 3000,
+            finalityMs: 560,
+            sha3512Root: hashPqcSha3512(`${nextHeight}:${merkleRoot}`),
+            timestamp: nowIso,
+          },
+          ...prev.blocks.slice(0, 49),
+        ],
+        txs: [
+          {
+            txHash,
+            blockNumber: nextHeight,
+            timestamp: nowIso,
+            type: 'MINT',
+            from: 'x/bank:faucet',
+            to: activeWallet.address,
+            amount: cleanAmount,
+            fee: 0,
+            status: 'Confirmed',
+            confirmations: 6,
+            sha3512Digest: hashPqcSha3512(txHash),
+            pqcVerified: true,
+            memo: 'Faucet Mint +10,000 INFC',
+          },
+          ...prev.txs,
+        ],
+      };
+    });
+    const msg = `Mint +${cleanAmount.toLocaleString('id-ID')} INFC ke ${activeWallet.label} berhasil.`;
     pushToast('success', msg);
     return { ok: true, message: msg };
   };
 
-  const burnInfc = (amount: number): ActionResult => {
-    if (!Number.isFinite(amount) || amount <= 0 || activeWallet.balance < amount) {
+  const burnInfc = (amount: number, reason = 'Manual Burn Token INFC'): ActionResult => {
+    const cleanAmount = roundInfc(amount);
+    if (!Number.isFinite(cleanAmount) || cleanAmount <= 0 || roundInfc(activeWallet.balance) < cleanAmount) {
       const msg = 'Jumlah burn tidak valid atau saldo INFC tidak cukup.';
       pushToast('error', msg);
       return { ok: false, message: msg };
     }
     const nextHeight = state.blockHeight + 1;
     const nowIso = new Date().toISOString();
-    const txHash = deriveTxHash(`burn:${nextHeight}:${activeWallet.address}:${amount}:${nowIso}`);
+    const txHash = deriveInfinityTxHash('BURN', `${nextHeight}:${activeWallet.address}:${cleanAmount}:${nowIso}`);
     setState((prev) => {
-      const nextBurned = Number((prev.burnedSupply + amount).toFixed(4));
+      const nextBurned = roundInfc(prev.burnedSupply + cleanAmount);
       const burnEntry: BurnRecord = {
         id: `burn-${Date.now()}`,
         source: 'MANUAL',
-        amountInfc: amount,
+        amountInfc: cleanAmount,
         totalBurnedAfter: nextBurned,
         txHash,
-        memo: `Manual Burn ${amount.toLocaleString()} INFC`,
+        memo: `${reason.trim() || 'Manual Burn'} (${cleanAmount.toLocaleString('id-ID')} INFC)`,
         timestamp: nowIso,
       };
+      const prevHash = prev.blocks[0]?.hash ?? 'GENESIS-00000000000000000000000000000000';
+      const merkleRoot = computeMerkleRoot([txHash]);
+      const blockHash = computeBlockHash({
+        height: nextHeight,
+        previousHash: prevHash,
+        merkleRoot,
+        proposer: 'KOSASIH Genesis',
+        txCount: 1,
+        totalFee: 0,
+        timestamp: nowIso,
+      });
       return {
         ...prev,
         blockHeight: nextHeight,
-        circulatingSupply: Math.max(0, Number((prev.circulatingSupply - amount).toFixed(4))),
+        circulatingSupply: Math.max(0, roundInfc(prev.circulatingSupply - cleanAmount)),
         burnedSupply: nextBurned,
         burnHistory: [...prev.burnHistory, burnEntry].slice(-40),
-        wallets: prev.wallets.map((w) =>
-          w.address === activeWallet.address
-            ? { ...w, balance: Number((w.balance - amount).toFixed(4)) }
-            : w
-        ),
+        wallets: prev.wallets.map((w) => {
+          if (w.address !== activeWallet.address) return w;
+          const deductChain = Math.min(w.balanceChain, cleanAmount);
+          const deductWorld = roundInfc(cleanAmount - deductChain);
+          const nextChain = roundInfc(w.balanceChain - deductChain);
+          const nextWorld = roundInfc(w.balanceWorld - deductWorld);
+          return {
+            ...w,
+            balanceChain: nextChain,
+            balanceWorld: nextWorld,
+            balance: roundInfc(nextChain + nextWorld),
+          };
+        }),
+        blocks: [
+          {
+            height: nextHeight,
+            previousHash: prevHash,
+            hash: blockHash,
+            merkleRoot,
+            proposer: 'KOSASIH Genesis',
+            txCount: 1,
+            totalFee: 0,
+            tps: prev.tps,
+            blockTimeMs: 3000,
+            finalityMs: 560,
+            sha3512Root: hashPqcSha3512(`${nextHeight}:${merkleRoot}`),
+            timestamp: nowIso,
+          },
+          ...prev.blocks.slice(0, 49),
+        ],
         txs: [
           {
             txHash,
@@ -673,17 +1006,19 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
             type: 'BURN',
             from: activeWallet.address,
             to: 'x/bank:burn_sink',
-            amount,
-            fee: 0.002,
+            amount: cleanAmount,
+            fee: 0,
+            status: 'Confirmed',
+            confirmations: 6,
             sha3512Digest: hashPqcSha3512(txHash),
             pqcVerified: true,
-            memo: `Burn ${amount.toLocaleString()} INFC Token (x/bank)`,
+            memo: `[BURN] ${reason.trim() || 'Burn Token INFC'}`,
           },
           ...prev.txs,
         ],
       };
     });
-    const msg = `Berhasil burn ${amount.toLocaleString()} INFC.`;
+    const msg = `Berhasil burn ${cleanAmount.toLocaleString('id-ID')} INFC.`;
     pushToast('success', msg);
     return { ok: true, message: msg };
   };
@@ -694,63 +1029,125 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
     memo: string
   ): ActionResult<TxRecord> => {
     const cleanTo = toAddress.trim();
-    if (!cleanTo || cleanTo === activeWallet.address || !Number.isFinite(amount) || amount <= 0) {
-      const msg = 'Alamat penerima atau jumlah INFC tidak valid.';
+    const addrCheck = isValidInfinityAddress(cleanTo, { allowLegacyGenesis: true });
+    if (!addrCheck.valid) {
+      const msg = addrCheck.reason || 'Alamat INFC tidak valid';
       pushToast('error', msg);
       return { ok: false, message: msg };
     }
-    const feeInfo = predictFeeAi(260 + memo.length, state.tps);
-    const autoBurnInfc = 0.01;
-    const totalDebit = Number((amount + feeInfo.predictedFee + autoBurnInfc).toFixed(6));
-    if (activeWallet.balance < totalDebit) {
-      const msg = `Saldo kurang. Butuh ${totalDebit.toFixed(6)} INFC (termasuk fee AI + 0.01 INFC Auto-Burn).`;
+    const cleanAmount = roundInfc(amount);
+    if (cleanTo === activeWallet.address || !Number.isFinite(cleanAmount) || cleanAmount <= 0) {
+      const msg = 'Dilarang mengirim ke alamat sendiri atau jumlah tidak valid.';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    if (activeWallet.isFrozen) {
+      const msg = 'Akun sedang dibekukan (Panic Freeze). Buka kunci dulu di Wallet Backup.';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    const fee = roundInfc(Math.max(0.01, cleanAmount * (state.feeConfig.chainTransferPct / 100)));
+    const totalDebit = roundInfc(cleanAmount + fee);
+    if (roundInfc(activeWallet.balance) < totalDebit) {
+      const msg = `Saldo kurang. Butuh ${totalDebit.toFixed(2)} INFC (termasuk fee ${fee.toFixed(2)} INFC).`;
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    // Check Founder 2-Year Lock (150M locked)
+    if (
+      activeWallet.isFounder &&
+      Date.now() < new Date(state.tokenomics.founderUnlockAtIso).getTime() &&
+      roundInfc(activeWallet.balance - totalDebit) < 0
+    ) {
+      const msg = 'Dana Founder 150 Juta INFC terkunci 2 tahun dan tidak dapat dipindah.';
       pushToast('error', msg);
       return { ok: false, message: msg };
     }
 
+    const nextNonce = (activeWallet.nonce ?? 0) + 1;
     const nextHeight = state.blockHeight + 1;
     const nowIso = new Date().toISOString();
-    const txHash = deriveTxHash(`tx:${nextHeight}:${activeWallet.address}:${cleanTo}:${amount}:${nowIso}`);
-    const digest = hashPqcSha3512(`${txHash}:${activeWallet.address}:${cleanTo}:${amount}:${memo}`);
+    const txHash = deriveInfinityTxHash('TRX', `${nextHeight}:${activeWallet.address}:${cleanTo}:${cleanAmount}:${nextNonce}:${nowIso}`);
+    const signature = signChainTransaction({
+      from: activeWallet.address,
+      to: cleanTo,
+      amount: cleanAmount,
+      nonce: nextNonce,
+      type: 'CHAIN',
+      signerTag: activeWallet.signerTag || hashPqcSha3512(activeWallet.address, 'SIGNER-LEGACY'),
+    });
+    const digest = hashPqcSha3512(`${txHash}:${activeWallet.address}:${cleanTo}:${cleanAmount}:${memo}`);
     const txRecord: TxRecord = {
       txHash,
       blockNumber: nextHeight,
       timestamp: nowIso,
-      type: 'TRANSFER',
+      type: 'CHAIN',
       from: activeWallet.address,
       to: cleanTo,
-      amount,
-      fee: feeInfo.predictedFee,
+      amount: cleanAmount,
+      fee,
+      nonce: nextNonce,
+      status: 'Confirmed',
+      confirmations: 6,
+      signature,
       sha3512Digest: digest,
       pqcVerified: true,
-      memo: `${memo.trim() || 'Transfer INFC Layer-1'} (Auto-Burn 0.01 INFC)`,
+      memo: memo.trim() || 'Transfer INFC Chain',
     };
     const anomaly = detectAnomalyAi({
       txHash,
-      amount,
-      fee: feeInfo.predictedFee,
-      txPerMinute: amount >= 1_000_000 ? 46 : 3,
+      amount: cleanAmount,
+      fee,
+      txPerMinute: cleanAmount >= 1_000_000 ? 46 : 3,
     });
-    const newBlock = {
-      height: nextHeight,
-      hash: deriveTxHash(`infc-block:${nextHeight}:${nowIso}`),
-      proposer: 'KOSASIH Genesis',
-      txCount: 1,
-      tps: state.tps + 15,
-      blockTimeMs: 3000,
-      finalityMs: 580,
-      sha3512Root: hashPqcSha3512(`infc-root:${nextHeight}:${txHash}`),
-      timestamp: nowIso,
-    };
 
     setState((prev) => {
+      const prevHash = prev.blocks[0]?.hash ?? 'GENESIS-00000000000000000000000000000000';
+      const merkleRoot = computeMerkleRoot([txHash]);
+      const newBlock: BlockSummary = {
+        height: nextHeight,
+        previousHash: prevHash,
+        hash: computeBlockHash({
+          height: nextHeight,
+          previousHash: prevHash,
+          merkleRoot,
+          proposer: 'KOSASIH Genesis',
+          txCount: 1,
+          totalFee: fee,
+          timestamp: nowIso,
+        }),
+        merkleRoot,
+        proposer: 'KOSASIH Genesis',
+        txCount: 1,
+        totalFee: fee,
+        tps: prev.tps + 15,
+        blockTimeMs: 3000,
+        finalityMs: 580,
+        sha3512Root: hashPqcSha3512(`infc-root:${nextHeight}:${txHash}`),
+        timestamp: nowIso,
+      };
       const exists = prev.wallets.some((w) => w.address === cleanTo);
       const nextWallets = prev.wallets.map((w) => {
         if (w.address === activeWallet.address) {
-          return { ...w, balance: Number((w.balance - totalDebit).toFixed(6)) };
+          const deductChain = Math.min(w.balanceChain, totalDebit);
+          const deductWorld = roundInfc(totalDebit - deductChain);
+          const nextChain = roundInfc(w.balanceChain - deductChain);
+          const nextWorld = roundInfc(w.balanceWorld - deductWorld);
+          return {
+            ...w,
+            nonce: nextNonce,
+            balanceChain: nextChain,
+            balanceWorld: nextWorld,
+            balance: roundInfc(nextChain + nextWorld),
+          };
         }
         if (w.address === cleanTo) {
-          return { ...w, balance: Number((w.balance + amount).toFixed(6)) };
+          const nextChain = roundInfc(w.balanceChain + cleanAmount);
+          return {
+            ...w,
+            balanceChain: nextChain,
+            balance: roundInfc(w.balanceWorld + nextChain),
+          };
         }
         return w;
       });
@@ -760,7 +1157,16 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
           cosmosAddress: deriveCosmosAddress(cleanTo),
           label: `Wallet (${cleanTo.slice(0, 12)}...)`,
           role: 'Recipient',
-          balance: Number(amount.toFixed(6)),
+          balance: cleanAmount,
+          balanceWorld: 0,
+          balanceChain: cleanAmount,
+          nonce: 0,
+          whitelist: [],
+          dailyWithdrawnInfc: 0,
+          dailyWithdrawLimitInfc: 500,
+          isFrozen: false,
+          isBanned: false,
+          isFounder: false,
           inftBalance: 0,
           atomBalance: 0,
           osmoBalance: 0,
@@ -770,31 +1176,26 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
           btcBalance: 0,
         });
       }
-      const nextBurned = Number((prev.burnedSupply + autoBurnInfc).toFixed(4));
-      const burnEntry: BurnRecord = {
-        id: `burn-tx-${Date.now()}`,
-        source: 'TRANSFER',
-        amountInfc: autoBurnInfc,
-        totalBurnedAfter: nextBurned,
-        txHash,
-        memo: 'Auto-Burn Transfer (0.01 INFC)',
-        timestamp: nowIso,
-      };
+      const halfFee = roundInfc(fee * 0.5);
+      const kasHalf = roundInfc(fee - halfFee);
       return {
         ...prev,
         blockHeight: nextHeight,
         tps: newBlock.tps,
-        circulatingSupply: Math.max(0, Number((prev.circulatingSupply - autoBurnInfc).toFixed(4))),
-        burnedSupply: nextBurned,
-        burnHistory: [...prev.burnHistory, burnEntry].slice(-40),
+        tokenomics: {
+          ...prev.tokenomics,
+          validatorFeePoolInfc: roundInfc(prev.tokenomics.validatorFeePoolInfc + halfFee),
+          kasChainCollectedFeeInfc: roundInfc(prev.tokenomics.kasChainCollectedFeeInfc + kasHalf),
+          totalFeeCollectedInfc: roundInfc(prev.tokenomics.totalFeeCollectedInfc + fee),
+        },
         wallets: nextWallets,
-        blocks: [newBlock, ...prev.blocks.slice(0, 24)],
+        blocks: [newBlock, ...prev.blocks.slice(0, 49)],
         txs: [txRecord, ...prev.txs],
         anomalyLogs: [anomaly, ...prev.anomalyLogs],
       };
     });
 
-    const msg = `Transfer ${amount.toLocaleString()} INFC sukses di Block #${nextHeight} (Auto-Burn 0.01 INFC).`;
+    const msg = `Transfer ${cleanAmount.toLocaleString('id-ID')} INFC sukses di Block #${nextHeight} (Fee ${fee.toFixed(2)} INFC → 50% Kas / 50% Validator).`;
     pushToast('success', msg);
     return { ok: true, message: msg, data: txRecord };
   };
@@ -813,9 +1214,7 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
       ...prev,
       blockHeight: nextHeight,
       wallets: prev.wallets.map((w) =>
-        w.address === activeWallet.address
-          ? { ...w, balance: Number((w.balance - amount).toFixed(6)) }
-          : w
+        w.address === activeWallet.address ? applyWalletInfcDelta(w, -amount, 'CHAIN') : w
       ),
       validators: prev.validators.map((v) =>
         v.operatorAddress === validatorAddr
@@ -911,9 +1310,7 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
       ...prev,
       unbondingQueue: prev.unbondingQueue.filter((u) => u.id !== unbondId),
       wallets: prev.wallets.map((w) =>
-        w.address === activeWallet.address
-          ? { ...w, balance: Number((w.balance + entry.amount).toFixed(4)) }
-          : w
+        w.address === activeWallet.address ? applyWalletInfcDelta(w, entry.amount, 'CHAIN') : w
       ),
     }));
     const msg = `Unbonding 14 hari (${entry.amount.toLocaleString()} INFC) selesai dicairkan.`;
@@ -936,9 +1333,7 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
       blockHeight: nextHeight,
       circulatingSupply: Math.min(MAX_SUPPLY, Number((prev.circulatingSupply + total).toFixed(4))),
       wallets: prev.wallets.map((w) =>
-        w.address === activeWallet.address
-          ? { ...w, balance: Number((w.balance + total).toFixed(4)) }
-          : w
+        w.address === activeWallet.address ? applyWalletInfcDelta(w, total, 'CHAIN') : w
       ),
       validators: prev.validators.map((v) => ({ ...v, pendingReward: 0 })),
       txs: [
@@ -1063,9 +1458,7 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
       ...prev,
       blockHeight: nextHeight,
       wallets: prev.wallets.map((w) =>
-        w.address === activeWallet.address
-          ? { ...w, balance: Number((w.balance - depositCost).toFixed(4)) }
-          : w
+        w.address === activeWallet.address ? applyWalletInfcDelta(w, -depositCost, 'CHAIN') : w
       ),
       governance: [proposal, ...prev.governance],
       txs: [
@@ -1263,14 +1656,14 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
       blockHeight: nextHeight,
       wallets: prev.wallets.map((w) => {
         if (w.address !== activeWallet.address) return w;
-        let balance = w.balance - fee;
+        let infcDelta = -fee;
         let usdtBalance = w.usdtBalance;
         let ethBalance = w.ethBalance;
         let solBalance = w.solBalance;
         let btcBalance = w.btcBalance;
 
         if (fromEndpoint === 'INFC') {
-          balance -= amount;
+          infcDelta -= amount;
           if (toEndpoint === 'USDT (Tether)') usdtBalance += convertedReceived;
           if (toEndpoint === 'ETH (Ethereum)') ethBalance += convertedReceived;
           if (toEndpoint === 'Solana') solBalance += convertedReceived;
@@ -1280,12 +1673,12 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
           if (fromEndpoint === 'ETH (Ethereum)') ethBalance -= amount;
           if (fromEndpoint === 'Solana') solBalance -= amount;
           if (fromEndpoint === 'Bitcoin') btcBalance -= amount;
-          if (toEndpoint === 'INFC') balance += convertedReceived;
+          if (toEndpoint === 'INFC') infcDelta += convertedReceived;
         }
 
+        const updatedInfc = applyWalletInfcDelta(w, infcDelta, 'CHAIN');
         return {
-          ...w,
-          balance: Number(Math.max(0, balance).toFixed(6)),
+          ...updatedInfc,
           usdtBalance: Number(Math.max(0, usdtBalance).toFixed(2)),
           ethBalance: Number(Math.max(0, ethBalance).toFixed(6)),
           solBalance: Number(Math.max(0, solBalance).toFixed(4)),
@@ -1373,9 +1766,7 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
       ...prev,
       blockHeight: nextHeight,
       wallets: prev.wallets.map((w) =>
-        w.address === activeWallet.address
-          ? { ...w, balance: Number((w.balance - cost).toFixed(4)) }
-          : w
+        w.address === activeWallet.address ? applyWalletInfcDelta(w, -cost, 'CHAIN') : w
       ),
       nft: [nftItem, ...prev.nft],
       txs: [
@@ -1489,9 +1880,9 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
         nftVolumeInfc: Number((prev.nftVolumeInfc + item.priceInfc).toFixed(2)),
         wallets: prev.wallets.map((w) => {
           if (w.address === activeWallet.address)
-            return { ...w, balance: Number((w.balance - item.priceInfc).toFixed(4)) };
+            return applyWalletInfcDelta(w, -item.priceInfc, 'CHAIN');
           if (w.address === seller)
-            return { ...w, balance: Number((w.balance + sellerProceeds).toFixed(4)) };
+            return applyWalletInfcDelta(w, sellerProceeds, 'CHAIN');
           return w;
         }),
         nft: prev.nft.map((n) =>
@@ -1680,23 +2071,23 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
         dexVolume24hInfc: Number((prev.dexVolume24hInfc + infcVolumeAdd).toFixed(2)),
         wallets: prev.wallets.map((w) => {
           if (w.address !== activeWallet.address) return w;
-          let nextInfc = w.balance - quote.aiFeeInfc;
+          let infcDelta = -quote.aiFeeInfc;
           let nextInft = w.inftBalance;
           let nextAtom = w.atomBalance;
           let nextOsmo = w.osmoBalance;
-          if (fromToken === 'INFC') nextInfc -= inputAmount;
+          if (fromToken === 'INFC') infcDelta -= inputAmount;
           if (fromToken === 'INFT') nextInft -= inputAmount;
           if (fromToken === 'ATOM') nextAtom -= inputAmount;
           if (fromToken === 'OSMO') nextOsmo -= inputAmount;
 
-          if (toToken === 'INFC') nextInfc += quote.outputAmount;
+          if (toToken === 'INFC') infcDelta += quote.outputAmount;
           if (toToken === 'INFT') nextInft += quote.outputAmount;
           if (toToken === 'ATOM') nextAtom += quote.outputAmount;
           if (toToken === 'OSMO') nextOsmo += quote.outputAmount;
 
+          const updatedInfc = applyWalletInfcDelta(w, infcDelta, 'CHAIN');
           return {
-            ...w,
-            balance: Number(nextInfc.toFixed(6)),
+            ...updatedInfc,
             inftBalance: Number(nextInft.toFixed(6)),
             atomBalance: Number(nextAtom.toFixed(6)),
             osmoBalance: Number(nextOsmo.toFixed(6)),
@@ -1767,9 +2158,7 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
       ...prev,
       blockHeight: nextHeight,
       wallets: prev.wallets.map((w) =>
-        w.address === activeWallet.address
-          ? { ...w, balance: Number((w.balance - (amountInfc + fee)).toFixed(6)) }
-          : w
+        w.address === activeWallet.address ? applyWalletInfcDelta(w, -(amountInfc + fee), 'CHAIN') : w
       ),
       launchpadProjects: prev.launchpadProjects.map((p) =>
         p.id === projectId ? updatedProject : p
@@ -1878,9 +2267,7 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => ({
       ...prev,
       wallets: prev.wallets.map((w) =>
-        w.address === activeWallet.address
-          ? { ...w, balance: Number((w.balance + 1).toFixed(4)) }
-          : w
+        w.address === activeWallet.address ? applyWalletInfcDelta(w, 1, 'WORLD') : w
       ),
       game: {
         ...prev.game,
@@ -1916,9 +2303,7 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
       ...prev,
       blockHeight: nextHeight,
       wallets: prev.wallets.map((w) =>
-        w.address === activeWallet.address
-          ? { ...w, balance: Number((w.balance + reward).toFixed(4)) }
-          : w
+        w.address === activeWallet.address ? applyWalletInfcDelta(w, reward, 'WORLD') : w
       ),
       game: {
         ...prev.game,
@@ -2315,9 +2700,7 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
       ...prev,
       blockHeight: nextHeight,
       wallets: prev.wallets.map((w) =>
-        w.address === activeWallet.address
-          ? { ...w, balance: Number((w.balance - land.priceInfc).toFixed(4)) }
-          : w
+        w.address === activeWallet.address ? applyWalletInfcDelta(w, -land.priceInfc, 'CHAIN') : w
       ),
       metaverseLands: prev.metaverseLands.map((l) => (l.id === landId ? claimedLand : l)),
       txs: [
@@ -2384,6 +2767,1926 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
     return { ok: true, message: msg, data: appEntry };
   };
 
+  // --- v3.0.0 SECURITY, WALLET SEED, BRIDGE WORLD<->CHAIN, STAKING/VAULT/LOAN, VALIDATOR & ADMIN ---
+
+  const appendSecLog = (
+    prev: InfinityChainState,
+    category: SecurityLogEntry['category'],
+    walletAddress: string,
+    detail: string,
+    severity: SecurityLogEntry['severity'] = 'INFO'
+  ): SecurityLogEntry[] => [
+    {
+      id: `sec-${Date.now()}-${Math.floor(Math.random() * 999)}`,
+      category,
+      walletAddress,
+      detail,
+      severity,
+      timestamp: new Date().toISOString(),
+    },
+    ...(prev.securityLogs ?? []),
+  ].slice(0, 200);
+
+  const verifyPinOrRecordFailure = (
+    wallet: WalletAccount,
+    pin: string
+  ): { ok: boolean; error?: string } => {
+    const nowMs = Date.now();
+    if (wallet.pinLockedUntilMs && wallet.pinLockedUntilMs > nowMs) {
+      const mins = Math.ceil((wallet.pinLockedUntilMs - nowMs) / 60_000);
+      return { ok: false, error: `Wallet terkunci karena salah PIN (${mins} menit tersisa).` };
+    }
+    if (!wallet.pinHash || !wallet.pinSalt) {
+      // Wallet belum atur PIN: izinkan transaksi hanya jika pin === ''? Lebih aman wajib atur PIN atau izinkan 6-digit setup
+      return { ok: false, error: 'PIN Transaksi belum diatur. Atur PIN 6-digit di /wallet/backup.' };
+    }
+    if (verifyPinHash(pin, wallet.pinSalt, wallet.pinHash)) {
+      if ((wallet.failedPinCount ?? 0) > 0) {
+        setState((prev) => ({
+          ...prev,
+          wallets: prev.wallets.map((w) =>
+            w.address === wallet.address ? { ...w, failedPinCount: 0, pinLockedUntilMs: undefined } : w
+          ),
+        }));
+      }
+      return { ok: true };
+    }
+
+    const nextFails = (wallet.failedPinCount ?? 0) + 1;
+    let lockMs: number | undefined;
+    let lockNote = '';
+    if (nextFails >= 5) {
+      lockMs = nowMs + 60 * 60 * 1000; // 1 jam
+      lockNote = 'Salah PIN 5x — Akun dikunci 1 jam.';
+    } else if (nextFails >= 3) {
+      lockMs = nowMs + 15 * 60 * 1000; // 15 menit
+      lockNote = 'Salah PIN 3x — Akun dikunci 15 menit.';
+    }
+
+    setState((prev) => ({
+      ...prev,
+      wallets: prev.wallets.map((w) =>
+        w.address === wallet.address
+          ? { ...w, failedPinCount: nextFails, pinLockedUntilMs: lockMs ?? w.pinLockedUntilMs }
+          : w
+      ),
+      securityLogs: appendSecLog(
+        prev,
+        lockMs ? 'PIN_LOCK' : 'PIN_FAIL',
+        wallet.address,
+        lockNote || `PIN transaksi salah (percobaan ke-${nextFails}).`,
+        lockMs ? 'CRITICAL' : 'WARNING'
+      ),
+    }));
+    return { ok: false, error: lockNote || `PIN salah (${nextFails}/3 sebelum kunci 15 menit).` };
+  };
+
+  const touchSessionActivity = () => {
+    lastActivityRef.current = Date.now();
+  };
+
+  const lockSessionNow = () => {
+    setSessionUnlocked(false);
+    setState((prev) => ({
+      ...prev,
+      securityLogs: appendSecLog(
+        prev,
+        'SESSION_LOCK',
+        activeWallet.address,
+        'Sesi wallet dikunci secara manual oleh pengguna.',
+        'INFO'
+      ),
+    }));
+    pushToast('success', 'Sesi Wallet dikunci. Masukkan PIN untuk membuka.');
+  };
+
+  const unlockSessionWithPin = (pin: string): ActionResult => {
+    const check = verifyPinOrRecordFailure(activeWallet, pin);
+    if (!check.ok) {
+      pushToast('error', check.error || 'PIN salah.');
+      return { ok: false, message: check.error || 'PIN salah.' };
+    }
+    lastActivityRef.current = Date.now();
+    setSessionUnlocked(true);
+    pushToast('success', 'Sesi Wallet berhasil dibuka.');
+    return { ok: true, message: 'Sesi terbuka.' };
+  };
+
+  const createWalletWithSeed = (
+    label: string,
+    pin: string
+  ): ActionResult<{ wallet: WalletAccount; seedPhrase: string }> => {
+    const cleanLabel = label.trim() || 'Wallet Baru';
+    if (!/^\d{6}$/.test(pin)) {
+      const msg = 'PIN transaksi wajib tepat 6 digit angka.';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    const seedPhrase = generateSeedPhrase12();
+    const keys = deriveWalletKeysFromSeed(seedPhrase);
+    const pinSalt = generateRandomSaltHex(16);
+    const pinH = hashPin(pin, pinSalt);
+    const encryptedSeed = encryptSeedPhrase(seedPhrase, pin, pinSalt);
+    const nowIso = new Date().toISOString();
+
+    const newWallet: WalletAccount = {
+      address: keys.address,
+      cosmosAddress: deriveCosmosAddress(keys.address),
+      label: cleanLabel,
+      role: 'User Wallet (infc1... 43-char)',
+      balance: 0,
+      balanceWorld: 0,
+      balanceChain: 0,
+      nonce: 0,
+      pinHash: pinH,
+      pinSalt,
+      encryptedSeed,
+      publicKeyHex: keys.publicKeyHex,
+      signerTag: keys.signingKeyDigest,
+      biometricEnabled: false,
+      whitelist: [],
+      dailyWithdrawnInfc: 0,
+      dailyLimitDate: nowIso.slice(0, 10),
+      dailyWithdrawLimitInfc: 500,
+      isFrozen: false,
+      isBanned: false,
+      isFounder: false,
+      ratingScore: 5.0,
+      inftBalance: 0,
+      atomBalance: 0,
+      osmoBalance: 0,
+      usdtBalance: 0,
+      ethBalance: 0,
+      solBalance: 0,
+      btcBalance: 0,
+    };
+
+    setState((prev) => ({
+      ...prev,
+      activeWalletAddress: newWallet.address,
+      wallets: [newWallet, ...prev.wallets],
+      securityLogs: appendSecLog(
+        prev,
+        'LOGIN',
+        newWallet.address,
+        `Wallet baru "${cleanLabel}" dibuat dengan Seed Phrase 12 kata terenkripsi.`,
+        'INFO'
+      ),
+    }));
+    lastActivityRef.current = Date.now();
+    setSessionUnlocked(true);
+    const msg = `Wallet "${cleanLabel}" (${keys.address.slice(0, 14)}...) berhasil dibuat!`;
+    pushToast('success', msg);
+    return { ok: true, message: msg, data: { wallet: newWallet, seedPhrase } };
+  };
+
+  const importWalletFromSeed = (
+    seedPhrase: string,
+    label: string,
+    newPin: string
+  ): ActionResult<WalletAccount> => {
+    const val = validateSeedPhrase12(seedPhrase);
+    if (!val.valid) {
+      const msg = val.reason || 'Seed Phrase tidak valid';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    if (!/^\d{6}$/.test(newPin)) {
+      const msg = 'PIN baru wajib 6 digit angka.';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    const keys = deriveWalletKeysFromSeed(val.normalized);
+    const pinSalt = generateRandomSaltHex(16);
+    const pinH = hashPin(newPin, pinSalt);
+    const encryptedSeed = encryptSeedPhrase(val.normalized, newPin, pinSalt);
+    const existing = state.wallets.find((w) => w.address === keys.address);
+
+    if (existing) {
+      const updated: WalletAccount = {
+        ...existing,
+        label: label.trim() || existing.label,
+        pinHash: pinH,
+        pinSalt,
+        encryptedSeed,
+        publicKeyHex: keys.publicKeyHex,
+        signerTag: keys.signingKeyDigest,
+        failedPinCount: 0,
+        pinLockedUntilMs: undefined,
+      };
+      setState((prev) => ({
+        ...prev,
+        activeWalletAddress: updated.address,
+        wallets: prev.wallets.map((w) => (w.address === updated.address ? updated : w)),
+        securityLogs: appendSecLog(
+          prev,
+          'LOGIN',
+          updated.address,
+          `Wallet ${updated.address} dipulihkan via Import Seed Phrase 12 kata (Saldo: ${updated.balance.toFixed(2)} INFC).`,
+          'INFO'
+        ),
+      }));
+      const msg = `Wallet dipulihkan! Saldo ${updated.balance.toLocaleString('id-ID')} INFC utuh.`;
+      pushToast('success', msg);
+      return { ok: true, message: msg, data: updated };
+    }
+
+    const restored: WalletAccount = {
+      address: keys.address,
+      cosmosAddress: deriveCosmosAddress(keys.address),
+      label: label.trim() || 'Wallet Hasil Import',
+      role: 'Imported Wallet (infc1... 43-char)',
+      balance: 0,
+      balanceWorld: 0,
+      balanceChain: 0,
+      nonce: 0,
+      pinHash: pinH,
+      pinSalt,
+      encryptedSeed,
+      publicKeyHex: keys.publicKeyHex,
+      signerTag: keys.signingKeyDigest,
+      biometricEnabled: false,
+      whitelist: [],
+      dailyWithdrawnInfc: 0,
+      dailyLimitDate: new Date().toISOString().slice(0, 10),
+      dailyWithdrawLimitInfc: 500,
+      isFrozen: false,
+      isBanned: false,
+      isFounder: false,
+      ratingScore: 5.0,
+      inftBalance: 0,
+      atomBalance: 0,
+      osmoBalance: 0,
+      usdtBalance: 0,
+      ethBalance: 0,
+      solBalance: 0,
+      btcBalance: 0,
+    };
+    setState((prev) => ({
+      ...prev,
+      activeWalletAddress: restored.address,
+      wallets: [restored, ...prev.wallets],
+      securityLogs: appendSecLog(
+        prev,
+        'LOGIN',
+        restored.address,
+        `Wallet baru diimpor dari Seed Phrase 12 kata (${restored.address}).`,
+        'INFO'
+      ),
+    }));
+    const msg = `Seed Phrase valid! Wallet ${restored.address} berhasil diimpor.`;
+    pushToast('success', msg);
+    return { ok: true, message: msg, data: restored };
+  };
+
+  const setupWalletPin = (pin: string, existingSeedPhrase?: string): ActionResult => {
+    if (!/^\d{6}$/.test(pin)) {
+      const msg = 'PIN transaksi harus tepat 6 digit angka.';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    const pinSalt = generateRandomSaltHex(16);
+    const pinH = hashPin(pin, pinSalt);
+    const seedToEncrypt = existingSeedPhrase || generateSeedPhrase12();
+    const encryptedSeed = encryptSeedPhrase(seedToEncrypt, pin, pinSalt);
+    const derived = deriveWalletKeysFromSeed(seedToEncrypt);
+
+    setState((prev) => ({
+      ...prev,
+      wallets: prev.wallets.map((w) =>
+        w.address === activeWallet.address
+          ? {
+              ...w,
+              pinHash: pinH,
+              pinSalt,
+              encryptedSeed: w.encryptedSeed ? w.encryptedSeed : encryptedSeed,
+              publicKeyHex: w.publicKeyHex ?? derived.publicKeyHex,
+              signerTag: w.signerTag ?? derived.signingKeyDigest,
+              failedPinCount: 0,
+              pinLockedUntilMs: undefined,
+            }
+          : w
+      ),
+      securityLogs: appendSecLog(
+        prev,
+        'LOGIN',
+        activeWallet.address,
+        'PIN Transaksi 6-digit (SHA3-512 Hash) & Backup Seed terenkripsi diaktifkan.',
+        'INFO'
+      ),
+    }));
+    setSessionUnlocked(true);
+    const msg = 'PIN Transaksi 6-digit berhasil diaktifkan & di-hash aman.';
+    pushToast('success', msg);
+    return { ok: true, message: msg };
+  };
+
+  const changeWalletPin = (oldPin: string, newPin: string): ActionResult => {
+    if (!/^\d{6}$/.test(newPin)) {
+      const msg = 'PIN baru harus 6 digit angka.';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    const check = verifyPinOrRecordFailure(activeWallet, oldPin);
+    if (!check.ok) {
+      pushToast('error', check.error || 'PIN lama salah.');
+      return { ok: false, message: check.error || 'PIN lama salah.' };
+    }
+    const oldSeed =
+      activeWallet.encryptedSeed && activeWallet.pinSalt
+        ? decryptSeedPhrase(activeWallet.encryptedSeed, oldPin, activeWallet.pinSalt)
+        : null;
+    const newSalt = generateRandomSaltHex(16);
+    const newHash = hashPin(newPin, newSalt);
+    const reEncrypted = oldSeed ? encryptSeedPhrase(oldSeed, newPin, newSalt) : activeWallet.encryptedSeed;
+    setState((prev) => ({
+      ...prev,
+      wallets: prev.wallets.map((w) =>
+        w.address === activeWallet.address
+          ? { ...w, pinHash: newHash, pinSalt: newSalt, encryptedSeed: reEncrypted }
+          : w
+      ),
+    }));
+    const msg = 'PIN Transaksi berhasil diperbarui.';
+    pushToast('success', msg);
+    return { ok: true, message: msg };
+  };
+
+  const revealSeedPhraseWithPin = (pin: string): ActionResult<string> => {
+    const check = verifyPinOrRecordFailure(activeWallet, pin);
+    if (!check.ok) {
+      pushToast('error', check.error || 'PIN salah.');
+      return { ok: false, message: check.error || 'PIN salah.' };
+    }
+    if (!activeWallet.encryptedSeed || !activeWallet.pinSalt) {
+      const freshSeed = generateSeedPhrase12();
+      const encryptedSeed = encryptSeedPhrase(freshSeed, pin, activeWallet.pinSalt!);
+      setState((prev) => ({
+        ...prev,
+        wallets: prev.wallets.map((w) =>
+          w.address === activeWallet.address ? { ...w, encryptedSeed } : w
+        ),
+      }));
+      return { ok: true, message: 'Seed Phrase dibuka.', data: freshSeed };
+    }
+    const plain = decryptSeedPhrase(activeWallet.encryptedSeed, pin, activeWallet.pinSalt);
+    if (!plain) {
+      const msg = 'Gagal mendekripsi Seed Phrase.';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    return { ok: true, message: 'Seed Phrase terdekripsi.', data: plain };
+  };
+
+  const toggleBiometric = (enabled: boolean) => {
+    setState((prev) => ({
+      ...prev,
+      wallets: prev.wallets.map((w) =>
+        w.address === activeWallet.address ? { ...w, biometricEnabled: enabled } : w
+      ),
+    }));
+    pushToast(
+      'success',
+      enabled
+        ? 'Autentikasi Biometrik (Fingerprint / Face ID Simulasi) diaktifkan.'
+        : 'Autentikasi Biometrik dimatikan.'
+    );
+  };
+
+  const addWhitelistAddress = (address: string, label: string, pin: string): ActionResult => {
+    const check = verifyPinOrRecordFailure(activeWallet, pin);
+    if (!check.ok) {
+      pushToast('error', check.error || 'PIN salah.');
+      return { ok: false, message: check.error || 'PIN salah.' };
+    }
+    const cleanAddr = address.trim();
+    const validAddr = isValidInfinityAddress(cleanAddr, { allowLegacyGenesis: true });
+    if (!validAddr.valid) {
+      const msg = validAddr.reason || 'Alamat INFC tidak valid';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    if (cleanAddr === activeWallet.address) {
+      const msg = 'Tidak bisa menambahkan alamat sendiri ke Whitelist.';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    const current = activeWallet.whitelist ?? [];
+    if (current.length >= 5) {
+      const msg = 'Whitelist maksimal 5 alamat terpercaya.';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    if (current.some((e) => e.address === cleanAddr)) {
+      const msg = 'Alamat sudah ada di Whitelist.';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    setState((prev) => ({
+      ...prev,
+      wallets: prev.wallets.map((w) =>
+        w.address === activeWallet.address
+          ? {
+              ...w,
+              whitelist: [
+                ...(w.whitelist ?? []),
+                { address: cleanAddr, label: label.trim() || 'Trusted', addedAt: new Date().toISOString() },
+              ],
+            }
+          : w
+      ),
+    }));
+    const msg = `Alamat ${cleanAddr.slice(0, 14)}... ditambahkan ke Whitelist.`;
+    pushToast('success', msg);
+    return { ok: true, message: msg };
+  };
+
+  const removeWhitelistAddress = (address: string): ActionResult => {
+    setState((prev) => ({
+      ...prev,
+      wallets: prev.wallets.map((w) =>
+        w.address === activeWallet.address
+          ? { ...w, whitelist: (w.whitelist ?? []).filter((e) => e.address !== address) }
+          : w
+      ),
+    }));
+    const msg = 'Alamat dihapus dari Whitelist.';
+    pushToast('success', msg);
+    return { ok: true, message: msg };
+  };
+
+  const updateDailyWithdrawLimit = (newLimit: number, pin: string): ActionResult => {
+    const check = verifyPinOrRecordFailure(activeWallet, pin);
+    if (!check.ok) {
+      pushToast('error', check.error || 'PIN salah.');
+      return { ok: false, message: check.error || 'PIN salah.' };
+    }
+    const cleanLimit = roundInfc(newLimit);
+    if (!Number.isFinite(cleanLimit) || cleanLimit < 100 || cleanLimit > 100_000) {
+      const msg = 'Limit harian harus antara 100 – 100,000 INFC.';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    setState((prev) => ({
+      ...prev,
+      wallets: prev.wallets.map((w) =>
+        w.address === activeWallet.address ? { ...w, dailyWithdrawLimitInfc: cleanLimit } : w
+      ),
+      securityLogs: appendSecLog(
+        prev,
+        'LIMIT_CHANGE',
+        activeWallet.address,
+        `Limit withdraw harian diubah menjadi ${cleanLimit.toLocaleString('id-ID')} INFC.`,
+        'WARNING'
+      ),
+    }));
+    const msg = `Limit withdraw harian diperbarui menjadi ${cleanLimit.toLocaleString('id-ID')} INFC.`;
+    pushToast('success', msg);
+    return { ok: true, message: msg };
+  };
+
+  const panicFreezeAccount = (): ActionResult => {
+    setState((prev) => ({
+      ...prev,
+      wallets: prev.wallets.map((w) =>
+        w.address === activeWallet.address ? { ...w, isFrozen: true } : w
+      ),
+      securityLogs: appendSecLog(
+        prev,
+        'FREEZE',
+        activeWallet.address,
+        'PANIC FREEZE diaktifkan! Semua transaksi keluar dinonaktifkan.',
+        'CRITICAL'
+      ),
+    }));
+    const msg = 'PANIC FREEZE AKTIF! Semua transaksi keluar diblokir.';
+    pushToast('error', msg);
+    return { ok: true, message: msg };
+  };
+
+  const unfreezeAccount = (pin: string, password: string, email: string): ActionResult => {
+    if (!password.trim() || !email.includes('@')) {
+      const msg = 'Password & Email valid wajib diisi untuk membuka Panic Freeze.';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    const check = verifyPinOrRecordFailure(activeWallet, pin);
+    if (!check.ok) {
+      pushToast('error', check.error || 'PIN salah.');
+      return { ok: false, message: check.error || 'PIN salah.' };
+    }
+    setState((prev) => ({
+      ...prev,
+      wallets: prev.wallets.map((w) =>
+        w.address === activeWallet.address ? { ...w, isFrozen: false } : w
+      ),
+      securityLogs: appendSecLog(
+        prev,
+        'UNFREEZE',
+        activeWallet.address,
+        `Panic Freeze dibuka setelah verifikasi PIN + Password + Email (${email.trim()}).`,
+        'INFO'
+      ),
+    }));
+    const msg = 'Akun berhasil dibuka kembali dari Panic Freeze.';
+    pushToast('success', msg);
+    return { ok: true, message: msg };
+  };
+
+  const executeSecuredTransfer = (input: {
+    toAddress: string;
+    amount: number;
+    memo: string;
+    channel: 'WORLD' | 'CHAIN' | 'WITHDRAW';
+    pin: string;
+    confirmedCheck: boolean;
+    useBiometric?: boolean;
+  }): ActionResult<TxRecord> => {
+    const cleanTo = input.toAddress.trim();
+    const cleanAmount = roundInfc(input.amount);
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const todayStr = nowIso.slice(0, 10);
+
+    if (activeWallet.isFrozen) {
+      const msg = 'AKUN DIBEKUKAN (Panic Freeze). Semua transaksi keluar dinonaktifkan.';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    if (activeWallet.isBanned) {
+      const msg = 'Wallet Anda sedang dibanned oleh chain.';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    if (!input.confirmedCheck) {
+      const msg = 'Wajib centang "Saya sudah cek alamat ini benar".';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+
+    const addrCheck = isValidInfinityAddress(cleanTo, { allowLegacyGenesis: true });
+    if (!addrCheck.valid) {
+      const msg = addrCheck.reason || 'Alamat INFC tidak valid';
+      setState((prev) => ({
+        ...prev,
+        securityLogs: appendSecLog(prev, 'INVALID_ADDRESS', activeWallet.address, `${msg} (${cleanTo})`, 'WARNING'),
+      }));
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    if (cleanTo === activeWallet.address) {
+      const msg = 'Dilarang mengirim INFC ke alamat sendiri.';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    if (!Number.isFinite(cleanAmount) || cleanAmount <= 0) {
+      const msg = 'Jumlah INFC wajib lebih dari 0.';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+
+    // Rate limit check: max 10 tx / minute
+    if (activeWallet.rateLockedUntilMs && activeWallet.rateLockedUntilMs > nowMs) {
+      const msg = 'Rate Limit Aktif (Spam Terdeteksi). Tunggu hingga 5 menit selesai.';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    const recent = (activeWallet.recentTxTimestamps ?? []).filter((ts) => nowMs - ts < 60_000);
+    if (recent.length >= 10) {
+      setState((prev) => ({
+        ...prev,
+        wallets: prev.wallets.map((w) =>
+          w.address === activeWallet.address ? { ...w, rateLockedUntilMs: nowMs + 5 * 60_000 } : w
+        ),
+        securityLogs: appendSecLog(
+          prev,
+          'SPAM_DETECTED',
+          activeWallet.address,
+          'Spam Terdeteksi: >10 transaksi dalam 1 menit — wallet dikunci sementara 5 menit.',
+          'CRITICAL'
+        ),
+      }));
+      const msg = 'Spam Terdeteksi (>10 tx/menit). Akun dikunci 5 menit.';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+
+    // PIN / Biometric Check (Required for CHAIN / WITHDRAW or if PIN configured)
+    if (input.channel !== 'WORLD' || activeWallet.pinHash) {
+      if (!(input.useBiometric && activeWallet.biometricEnabled)) {
+        const pinRes = verifyPinOrRecordFailure(activeWallet, input.pin);
+        if (!pinRes.ok) {
+          pushToast('error', pinRes.error || 'PIN transaksi salah.');
+          return { ok: false, message: pinRes.error || 'PIN transaksi salah.' };
+        }
+      }
+    }
+
+    const isWorld = input.channel === 'WORLD';
+    const feePct =
+      input.channel === 'WITHDRAW'
+        ? state.feeConfig.withdrawPct
+        : input.channel === 'CHAIN'
+        ? state.feeConfig.chainTransferPct
+        : 0;
+    const fee = isWorld ? 0 : roundInfc(Math.max(0.01, cleanAmount * (feePct / 100)));
+    const totalDebit = roundInfc(cleanAmount + fee);
+
+    if (isWorld && roundInfc(activeWallet.balanceWorld) < totalDebit) {
+      const msg = `Saldo WORLD kurang (${activeWallet.balanceWorld.toFixed(2)} INFC). Bridge CHAIN -> WORLD dulu.`;
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    if (!isWorld && roundInfc(activeWallet.balanceChain) < totalDebit) {
+      const msg = `Saldo CHAIN kurang (${activeWallet.balanceChain.toFixed(2)} INFC, butuh ${totalDebit.toFixed(2)} INFC). Bridge WORLD -> CHAIN dulu.`;
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+
+    // Daily Withdraw Limit Check (default 500 INFC/day on WITHDRAW / CHAIN external)
+    if (input.channel === 'WITHDRAW') {
+      const sameDay = activeWallet.dailyLimitDate === todayStr;
+      const usedToday = sameDay ? activeWallet.dailyWithdrawnInfc ?? 0 : 0;
+      const limit = activeWallet.dailyWithdrawLimitInfc ?? 500;
+      if (roundInfc(usedToday + cleanAmount) > limit) {
+        const remain = Math.max(0, roundInfc(limit - usedToday));
+        const msg = `Melebihi limit withdraw harian (${limit} INFC/hari). Sisa limit hari ini: ${remain.toFixed(2)} INFC.`;
+        pushToast('error', msg);
+        return { ok: false, message: msg };
+      }
+    }
+
+    const nextNonce = (activeWallet.nonce ?? 0) + 1;
+    // Anti-Replay & Double Spend check before entering Block
+    if (state.txs.some((t) => t.from === activeWallet.address && t.nonce === nextNonce)) {
+      const msg = `Anti-Double-Spend: Nonce #${nextNonce} sudah pernah diproses.`;
+      setState((prev) => ({
+        ...prev,
+        securityLogs: appendSecLog(prev, 'DOUBLE_SPEND_BLOCKED', activeWallet.address, msg, 'CRITICAL'),
+      }));
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+
+    const isWhitelisted = (activeWallet.whitelist ?? []).some((e) => e.address === cleanTo);
+    const shouldDelay10Min = input.channel === 'WITHDRAW' && !isWhitelisted;
+    const prefix = input.channel === 'WITHDRAW' ? 'WD' : 'TRX';
+    const nextHeight = state.blockHeight + 1;
+    const txHash = deriveInfinityTxHash(
+      prefix,
+      `${nextHeight}:${activeWallet.address}:${cleanTo}:${cleanAmount}:${nextNonce}:${nowIso}`
+    );
+    const signature = signChainTransaction({
+      from: activeWallet.address,
+      to: cleanTo,
+      amount: cleanAmount,
+      nonce: nextNonce,
+      type: input.channel === 'WORLD' ? 'WORLD' : 'CHAIN',
+      signerTag: activeWallet.signerTag || hashPqcSha3512(activeWallet.address, 'SIGNER-V3'),
+    });
+
+    const txRecord: TxRecord = {
+      txHash,
+      blockNumber: nextHeight,
+      timestamp: nowIso,
+      type: input.channel === 'WORLD' ? 'WORLD' : 'CHAIN',
+      from: activeWallet.address,
+      to: cleanTo,
+      amount: cleanAmount,
+      fee,
+      nonce: nextNonce,
+      status: shouldDelay10Min ? 'Pending' : 'Confirmed',
+      confirmations: shouldDelay10Min ? 0 : 6,
+      signature,
+      executeAfterMs: shouldDelay10Min ? nowMs + 10 * 60_000 : undefined,
+      sha3512Digest: hashPqcSha3512(`${txHash}:${signature}`),
+      pqcVerified: true,
+      memo: shouldDelay10Min
+        ? `${input.memo || 'Withdraw Chain'} (Delay 10m — Non-Whitelist)`
+        : input.memo || `Transfer ${input.channel} INFC`,
+    };
+
+    setState((prev) => {
+      const prevHash = prev.blocks[0]?.hash ?? 'GENESIS-00000000000000000000000000000000';
+      const merkleRoot = computeMerkleRoot([txHash]);
+      const blockHash = computeBlockHash({
+        height: nextHeight,
+        previousHash: prevHash,
+        merkleRoot,
+        proposer: 'KOSASIH Genesis',
+        txCount: 1,
+        totalFee: fee,
+        timestamp: nowIso,
+      });
+      const newBlock: BlockSummary = {
+        height: nextHeight,
+        previousHash: prevHash,
+        hash: blockHash,
+        merkleRoot,
+        proposer: 'KOSASIH Genesis',
+        txCount: 1,
+        totalFee: fee,
+        tps: prev.tps,
+        blockTimeMs: 3000,
+        finalityMs: isWorld ? 120 : 620,
+        sha3512Root: hashPqcSha3512(`${nextHeight}:${merkleRoot}`),
+        timestamp: nowIso,
+      };
+
+      const exists = prev.wallets.some((w) => w.address === cleanTo);
+      const nextWallets = prev.wallets.map((w) => {
+        if (w.address === activeWallet.address) {
+          const nextWorld = isWorld ? roundInfc(w.balanceWorld - totalDebit) : w.balanceWorld;
+          const nextChain = !isWorld ? roundInfc(w.balanceChain - totalDebit) : w.balanceChain;
+          const usedToday = w.dailyLimitDate === todayStr ? w.dailyWithdrawnInfc ?? 0 : 0;
+          return {
+            ...w,
+            nonce: nextNonce,
+            balanceWorld: nextWorld,
+            balanceChain: nextChain,
+            balance: roundInfc(nextWorld + nextChain),
+            dailyLimitDate: todayStr,
+            dailyWithdrawnInfc:
+              input.channel === 'WITHDRAW' ? roundInfc(usedToday + cleanAmount) : usedToday,
+            recentTxTimestamps: [...recent, nowMs],
+          };
+        }
+        if (w.address === cleanTo && !shouldDelay10Min) {
+          const nextWorld = isWorld ? roundInfc(w.balanceWorld + cleanAmount) : w.balanceWorld;
+          const nextChain = !isWorld ? roundInfc(w.balanceChain + cleanAmount) : w.balanceChain;
+          return {
+            ...w,
+            balanceWorld: nextWorld,
+            balanceChain: nextChain,
+            balance: roundInfc(nextWorld + nextChain),
+          };
+        }
+        return w;
+      });
+      if (!exists && !shouldDelay10Min) {
+        nextWallets.push({
+          address: cleanTo,
+          cosmosAddress: deriveCosmosAddress(cleanTo),
+          label: `Wallet (${cleanTo.slice(0, 12)}...)`,
+          role: 'Chain User',
+          balance: cleanAmount,
+          balanceWorld: isWorld ? cleanAmount : 0,
+          balanceChain: !isWorld ? cleanAmount : 0,
+          nonce: 0,
+          whitelist: [],
+          dailyWithdrawnInfc: 0,
+          dailyWithdrawLimitInfc: 500,
+          isFrozen: false,
+          isBanned: false,
+          isFounder: false,
+          inftBalance: 0,
+          atomBalance: 0,
+          osmoBalance: 0,
+          usdtBalance: 0,
+          ethBalance: 0,
+          solBalance: 0,
+          btcBalance: 0,
+        });
+      }
+      const halfFee = roundInfc(fee * 0.5);
+      const kasHalf = roundInfc(fee - halfFee);
+      return {
+        ...prev,
+        blockHeight: nextHeight,
+        wallets: nextWallets,
+        blocks: [newBlock, ...prev.blocks.slice(0, 49)],
+        txs: [txRecord, ...prev.txs],
+        tokenomics: {
+          ...prev.tokenomics,
+          validatorFeePoolInfc: roundInfc(prev.tokenomics.validatorFeePoolInfc + halfFee),
+          kasChainCollectedFeeInfc: roundInfc(prev.tokenomics.kasChainCollectedFeeInfc + kasHalf),
+          totalFeeCollectedInfc: roundInfc(prev.tokenomics.totalFeeCollectedInfc + fee),
+        },
+      };
+    });
+
+    const msg = shouldDelay10Min
+      ? `Withdraw ${cleanAmount.toFixed(2)} INFC berstatus Pending (delay keamanan 10 menit non-whitelist) · ${txHash}`
+      : `Transaksi ${cleanAmount.toFixed(2)} INFC (${input.channel}) Confirmed · ${txHash}`;
+    pushToast('success', msg);
+    return { ok: true, message: msg, data: txRecord };
+  };
+
+  const processDelayedTx = (txHash: string, bypassWaitSim = false): ActionResult => {
+    const target = state.txs.find((t) => t.txHash === txHash && t.status === 'Pending');
+    if (!target) {
+      return { ok: false, message: 'Transaksi Pending tidak ditemukan.' };
+    }
+    if (!bypassWaitSim && target.executeAfterMs && Date.now() < target.executeAfterMs) {
+      const mins = Math.ceil((target.executeAfterMs - Date.now()) / 60_000);
+      return { ok: false, message: `Masih dalam masa delay keamanan (${mins} menit tersisa).` };
+    }
+    setState((prev) => {
+      const exists = prev.wallets.some((w) => w.address === target.to);
+      const nextWallets = prev.wallets.map((w) => {
+        if (w.address !== target.to) return w;
+        const nextChain = roundInfc(w.balanceChain + target.amount);
+        return { ...w, balanceChain: nextChain, balance: roundInfc(w.balanceWorld + nextChain) };
+      });
+      if (!exists) {
+        nextWallets.push({
+          address: target.to,
+          cosmosAddress: deriveCosmosAddress(target.to),
+          label: `Wallet (${target.to.slice(0, 12)}...)`,
+          role: 'Chain User',
+          balance: target.amount,
+          balanceWorld: 0,
+          balanceChain: target.amount,
+          nonce: 0,
+          whitelist: [],
+          dailyWithdrawnInfc: 0,
+          dailyWithdrawLimitInfc: 500,
+          isFrozen: false,
+          isBanned: false,
+          isFounder: false,
+          inftBalance: 0,
+          atomBalance: 0,
+          osmoBalance: 0,
+          usdtBalance: 0,
+          ethBalance: 0,
+          solBalance: 0,
+          btcBalance: 0,
+        });
+      }
+      return {
+        ...prev,
+        wallets: nextWallets,
+        txs: prev.txs.map((t) =>
+          t.txHash === txHash ? { ...t, status: 'Confirmed', confirmations: 6 } : t
+        ),
+      };
+    });
+    const msg = `Transaksi ${txHash} sekarang Confirmed (6/6 Konfirmasi)!`;
+    pushToast('success', msg);
+    return { ok: true, message: msg };
+  };
+
+  const bridgeWorldChain = (
+    direction: 'WORLD_TO_CHAIN' | 'CHAIN_TO_WORLD',
+    amount: number,
+    pin?: string
+  ): ActionResult<TxRecord> => {
+    const cleanAmount = roundInfc(amount);
+    if (!Number.isFinite(cleanAmount) || cleanAmount <= 0) {
+      const msg = 'Jumlah Bridge tidak valid.';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    if (activeWallet.isFrozen) {
+      const msg = 'Akun dibekukan (Panic Freeze).';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    if (activeWallet.pinHash && pin !== undefined) {
+      const p = verifyPinOrRecordFailure(activeWallet, pin);
+      if (!p.ok) {
+        pushToast('error', p.error || 'PIN salah.');
+        return { ok: false, message: p.error || 'PIN salah.' };
+      }
+    }
+    if (direction === 'WORLD_TO_CHAIN' && roundInfc(activeWallet.balanceWorld) < cleanAmount) {
+      const msg = `Saldo WORLD tidak cukup (${activeWallet.balanceWorld.toFixed(2)} INFC).`;
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    if (direction === 'CHAIN_TO_WORLD' && roundInfc(activeWallet.balanceChain) < cleanAmount) {
+      const msg = `Saldo CHAIN tidak cukup (${activeWallet.balanceChain.toFixed(2)} INFC).`;
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+
+    const nextNonce = (activeWallet.nonce ?? 0) + 1;
+    const nextHeight = state.blockHeight + 1;
+    const nowIso = new Date().toISOString();
+    const txHash = deriveInfinityTxHash('BR', `${nextHeight}:${direction}:${cleanAmount}:${nowIso}`);
+    const signature = signChainTransaction({
+      from: activeWallet.address,
+      to: activeWallet.address,
+      amount: cleanAmount,
+      nonce: nextNonce,
+      type: 'BRIDGE',
+      signerTag: activeWallet.signerTag || hashPqcSha3512(activeWallet.address, 'SIGNER-BRIDGE'),
+    });
+
+    const txRecord: TxRecord = {
+      txHash,
+      blockNumber: nextHeight,
+      timestamp: nowIso,
+      type: 'BRIDGE',
+      from: activeWallet.address,
+      to: activeWallet.address,
+      amount: cleanAmount,
+      fee: 0,
+      nonce: nextNonce,
+      status: 'Confirmed',
+      confirmations: 6,
+      signature,
+      sha3512Digest: hashPqcSha3512(txHash),
+      pqcVerified: true,
+      memo:
+        direction === 'WORLD_TO_CHAIN'
+          ? `[BRIDGE] WORLD → CHAIN (${cleanAmount.toFixed(2)} INFC · Fee 0)`
+          : `[BRIDGE] CHAIN → WORLD (${cleanAmount.toFixed(2)} INFC · Fee 0)`,
+    };
+
+    setState((prev) => {
+      const prevHash = prev.blocks[0]?.hash ?? 'GENESIS-00000000000000000000000000000000';
+      const merkleRoot = computeMerkleRoot([txHash]);
+      return {
+        ...prev,
+        blockHeight: nextHeight,
+        wallets: prev.wallets.map((w) => {
+          if (w.address !== activeWallet.address) return w;
+          const nextWorld =
+            direction === 'WORLD_TO_CHAIN'
+              ? roundInfc(w.balanceWorld - cleanAmount)
+              : roundInfc(w.balanceWorld + cleanAmount);
+          const nextChain =
+            direction === 'WORLD_TO_CHAIN'
+              ? roundInfc(w.balanceChain + cleanAmount)
+              : roundInfc(w.balanceChain - cleanAmount);
+          return {
+            ...w,
+            nonce: nextNonce,
+            balanceWorld: nextWorld,
+            balanceChain: nextChain,
+            balance: roundInfc(nextWorld + nextChain),
+          };
+        }),
+        blocks: [
+          {
+            height: nextHeight,
+            previousHash: prevHash,
+            hash: computeBlockHash({
+              height: nextHeight,
+              previousHash: prevHash,
+              merkleRoot,
+              proposer: 'KOSASIH Genesis',
+              txCount: 1,
+              totalFee: 0,
+              timestamp: nowIso,
+            }),
+            merkleRoot,
+            proposer: 'KOSASIH Genesis',
+            txCount: 1,
+            totalFee: 0,
+            tps: prev.tps,
+            blockTimeMs: 3000,
+            finalityMs: 420,
+            sha3512Root: hashPqcSha3512(`${nextHeight}:${merkleRoot}`),
+            timestamp: nowIso,
+          },
+          ...prev.blocks.slice(0, 49),
+        ],
+        txs: [txRecord, ...prev.txs],
+      };
+    });
+    const msg = `Bridge ${direction === 'WORLD_TO_CHAIN' ? 'WORLD → CHAIN' : 'CHAIN → WORLD'} ${cleanAmount.toFixed(2)} INFC berhasil (Fee 0 · Total Saldo Tetap Sama) · ${txHash}`;
+    pushToast('success', msg);
+    return { ok: true, message: msg, data: txRecord };
+  };
+
+  const stakeChain = (
+    planDays: 7 | 30 | 90,
+    amount: number,
+    pin?: string
+  ): ActionResult<ChainStakePosition> => {
+    const cleanAmount = roundInfc(amount);
+    if (activeWallet.pinHash && pin !== undefined) {
+      const p = verifyPinOrRecordFailure(activeWallet, pin);
+      if (!p.ok) {
+        pushToast('error', p.error || 'PIN salah.');
+        return { ok: false, message: p.error || 'PIN salah.' };
+      }
+    }
+    if (!Number.isFinite(cleanAmount) || cleanAmount <= 0 || roundInfc(activeWallet.balance) < cleanAmount) {
+      const msg = 'Saldo tidak cukup untuk Staking.';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    const interestPct = planDays === 90 ? 25 : planDays === 30 ? 8 : 2;
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const nextHeight = state.blockHeight + 1;
+    const txHash = deriveInfinityTxHash('TRX', `stake:${planDays}:${cleanAmount}:${nowIso}`);
+    const entry: ChainStakePosition = {
+      id: `stk-${nowMs}`,
+      ownerAddress: activeWallet.address,
+      planDays,
+      interestPct,
+      principalInfc: cleanAmount,
+      accruedInterestInfc: roundInfc(cleanAmount * (interestPct / 100)),
+      startedAt: nowIso,
+      unlocksAt: new Date(nowMs + planDays * 86_400_000).toISOString(),
+      status: 'ACTIVE',
+    };
+    setState((prev) => {
+      const prevHash = prev.blocks[0]?.hash ?? 'GENESIS-00000000000000000000000000000000';
+      const merkleRoot = computeMerkleRoot([txHash]);
+      return {
+        ...prev,
+        blockHeight: nextHeight,
+        wallets: prev.wallets.map((w) => {
+          if (w.address !== activeWallet.address) return w;
+          const deductChain = Math.min(w.balanceChain, cleanAmount);
+          const deductWorld = roundInfc(cleanAmount - deductChain);
+          const nextChain = roundInfc(w.balanceChain - deductChain);
+          const nextWorld = roundInfc(w.balanceWorld - deductWorld);
+          return {
+            ...w,
+            balanceChain: nextChain,
+            balanceWorld: nextWorld,
+            balance: roundInfc(nextChain + nextWorld),
+          };
+        }),
+        chainStakes: [entry, ...(prev.chainStakes ?? [])],
+        blocks: [
+          {
+            height: nextHeight,
+            previousHash: prevHash,
+            hash: computeBlockHash({
+              height: nextHeight,
+              previousHash: prevHash,
+              merkleRoot,
+              proposer: 'KOSASIH Genesis',
+              txCount: 1,
+              totalFee: 0,
+              timestamp: nowIso,
+            }),
+            merkleRoot,
+            proposer: 'KOSASIH Genesis',
+            txCount: 1,
+            totalFee: 0,
+            tps: prev.tps,
+            blockTimeMs: 3000,
+            finalityMs: 520,
+            sha3512Root: hashPqcSha3512(`${nextHeight}:${merkleRoot}`),
+            timestamp: nowIso,
+          },
+          ...prev.blocks.slice(0, 49),
+        ],
+        txs: [
+          {
+            txHash,
+            blockNumber: nextHeight,
+            timestamp: nowIso,
+            type: 'STAKING',
+            from: activeWallet.address,
+            to: 'x/staking:pool',
+            amount: cleanAmount,
+            fee: 0,
+            status: 'Confirmed',
+            confirmations: 6,
+            sha3512Digest: hashPqcSha3512(txHash),
+            pqcVerified: true,
+            memo: `[STAKING] Kunci ${cleanAmount.toFixed(2)} INFC (${planDays} Hari · Bunga ${interestPct}%)`,
+          },
+          ...prev.txs,
+        ],
+      };
+    });
+    const msg = `Staking ${cleanAmount.toFixed(2)} INFC (${planDays} Hari · ${interestPct}%) tercatat di Block #${nextHeight}.`;
+    pushToast('success', msg);
+    return { ok: true, message: msg, data: entry };
+  };
+
+  const cancelStakeChain = (stakeId: string, pin?: string): ActionResult => {
+    const entry = (state.chainStakes ?? []).find((s) => s.id === stakeId && s.status === 'ACTIVE');
+    if (!entry) return { ok: false, message: 'Posisi Staking aktif tidak ditemukan.' };
+    if (activeWallet.pinHash && pin !== undefined) {
+      const p = verifyPinOrRecordFailure(activeWallet, pin);
+      if (!p.ok) {
+        pushToast('error', p.error || 'PIN salah.');
+        return { ok: false, message: p.error || 'PIN salah.' };
+      }
+    }
+    const penalty = roundInfc(entry.principalInfc * 0.05); // Penalti 5%
+    const returned = roundInfc(entry.principalInfc - penalty);
+    const nowIso = new Date().toISOString();
+    const nextHeight = state.blockHeight + 1;
+    const txHash = deriveInfinityTxHash('TRX', `cancel-stake:${stakeId}:${nowIso}`);
+    setState((prev) => ({
+      ...prev,
+      blockHeight: nextHeight,
+      chainStakes: (prev.chainStakes ?? []).map((s) =>
+        s.id === stakeId ? { ...s, status: 'CANCELLED' } : s
+      ),
+      wallets: prev.wallets.map((w) => {
+        if (w.address !== entry.ownerAddress) return w;
+        const nextWorld = roundInfc(w.balanceWorld + returned);
+        return { ...w, balanceWorld: nextWorld, balance: roundInfc(nextWorld + w.balanceChain) };
+      }),
+      tokenomics: {
+        ...prev.tokenomics,
+        kasChainCollectedFeeInfc: roundInfc(prev.tokenomics.kasChainCollectedFeeInfc + penalty),
+      },
+      txs: [
+        {
+          txHash,
+          blockNumber: nextHeight,
+          timestamp: nowIso,
+          type: 'STAKING',
+          from: 'x/staking:pool',
+          to: entry.ownerAddress,
+          amount: returned,
+          fee: penalty,
+          status: 'Confirmed',
+          confirmations: 6,
+          sha3512Digest: hashPqcSha3512(txHash),
+          pqcVerified: true,
+          memo: `[STAKING] Batalkan Awal (Penalti 5%: ${penalty.toFixed(2)} INFC → Kas)`,
+        },
+        ...prev.txs,
+      ],
+    }));
+    const msg = `Staking dibatalkan awal. Diterima ${returned.toFixed(2)} INFC ke Saldo WORLD (Penalti 5%: ${penalty.toFixed(2)} INFC).`;
+    pushToast('success', msg);
+    return { ok: true, message: msg };
+  };
+
+  const lockVaultChain = (amount: number, pin?: string): ActionResult<ChainVaultPosition> => {
+    const cleanAmount = roundInfc(amount);
+    if (activeWallet.pinHash && pin !== undefined) {
+      const p = verifyPinOrRecordFailure(activeWallet, pin);
+      if (!p.ok) {
+        pushToast('error', p.error || 'PIN salah.');
+        return { ok: false, message: p.error || 'PIN salah.' };
+      }
+    }
+    if (!Number.isFinite(cleanAmount) || cleanAmount < 1000) {
+      const msg = 'Vault minimal 1.000 INFC (180 Hari · 40%).';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    if (roundInfc(activeWallet.balance) < cleanAmount) {
+      const msg = 'Saldo tidak cukup untuk mengunci Vault.';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const nextHeight = state.blockHeight + 1;
+    const txHash = deriveInfinityTxHash('TRX', `vault:${cleanAmount}:${nowIso}`);
+    const vaultEntry: ChainVaultPosition = {
+      id: `vlt-${nowMs}`,
+      ownerAddress: activeWallet.address,
+      principalInfc: cleanAmount,
+      interestPct: 40,
+      startedAt: nowIso,
+      unlocksAt: new Date(nowMs + 180 * 86_400_000).toISOString(),
+      status: 'LOCKED',
+    };
+    setState((prev) => ({
+      ...prev,
+      blockHeight: nextHeight,
+      chainVaults: [vaultEntry, ...(prev.chainVaults ?? [])],
+      wallets: prev.wallets.map((w) => {
+        if (w.address !== activeWallet.address) return w;
+        const deductChain = Math.min(w.balanceChain, cleanAmount);
+        const deductWorld = roundInfc(cleanAmount - deductChain);
+        const nextChain = roundInfc(w.balanceChain - deductChain);
+        const nextWorld = roundInfc(w.balanceWorld - deductWorld);
+        return {
+          ...w,
+          balanceChain: nextChain,
+          balanceWorld: nextWorld,
+          balance: roundInfc(nextChain + nextWorld),
+        };
+      }),
+      txs: [
+        {
+          txHash,
+          blockNumber: nextHeight,
+          timestamp: nowIso,
+          type: 'VAULT',
+          from: activeWallet.address,
+          to: 'x/vault:sovereign',
+          amount: cleanAmount,
+          fee: 0,
+          status: 'Confirmed',
+          confirmations: 6,
+          sha3512Digest: hashPqcSha3512(txHash),
+          pqcVerified: true,
+          memo: `[VAULT] Lock ${cleanAmount.toFixed(2)} INFC (180 Hari · 40% · VAULT MEMBER)`,
+        },
+        ...prev.txs,
+      ],
+    }));
+    const msg = `Vault ${cleanAmount.toFixed(2)} INFC terkunci 180 Hari (Badge VAULT MEMBER aktif)!`;
+    pushToast('success', msg);
+    return { ok: true, message: msg, data: vaultEntry };
+  };
+
+  const forceOpenVault = (vaultId: string, pin?: string): ActionResult => {
+    const entry = (state.chainVaults ?? []).find((v) => v.id === vaultId && v.status === 'LOCKED');
+    if (!entry) return { ok: false, message: 'Vault aktif tidak ditemukan.' };
+    if (activeWallet.pinHash && pin !== undefined) {
+      const p = verifyPinOrRecordFailure(activeWallet, pin);
+      if (!p.ok) {
+        pushToast('error', p.error || 'PIN salah.');
+        return { ok: false, message: p.error || 'PIN salah.' };
+      }
+    }
+    const penalty = roundInfc(entry.principalInfc * 0.1); // Penalti 10%
+    const returned = roundInfc(entry.principalInfc - penalty);
+    const nowIso = new Date().toISOString();
+    const nextHeight = state.blockHeight + 1;
+    const txHash = deriveInfinityTxHash('TRX', `force-vault:${vaultId}:${nowIso}`);
+    setState((prev) => ({
+      ...prev,
+      blockHeight: nextHeight,
+      chainVaults: (prev.chainVaults ?? []).map((v) =>
+        v.id === vaultId ? { ...v, status: 'FORCE_OPENED' } : v
+      ),
+      wallets: prev.wallets.map((w) => {
+        if (w.address !== entry.ownerAddress) return w;
+        const nextChain = roundInfc(w.balanceChain + returned);
+        return { ...w, balanceChain: nextChain, balance: roundInfc(w.balanceWorld + nextChain) };
+      }),
+      tokenomics: {
+        ...prev.tokenomics,
+        kasChainCollectedFeeInfc: roundInfc(prev.tokenomics.kasChainCollectedFeeInfc + penalty),
+      },
+      txs: [
+        {
+          txHash,
+          blockNumber: nextHeight,
+          timestamp: nowIso,
+          type: 'VAULT',
+          from: 'x/vault:sovereign',
+          to: entry.ownerAddress,
+          amount: returned,
+          fee: penalty,
+          status: 'Confirmed',
+          confirmations: 6,
+          sha3512Digest: hashPqcSha3512(txHash),
+          pqcVerified: true,
+          memo: `[VAULT] Buka Paksa (Penalti 10%: ${penalty.toFixed(2)} INFC → Kas Chain)`,
+        },
+        ...prev.txs,
+      ],
+    }));
+    const msg = `Vault dibuka paksa. Diterima ${returned.toFixed(2)} INFC (Penalti 10%: ${penalty.toFixed(2)} INFC).`;
+    pushToast('success', msg);
+    return { ok: true, message: msg };
+  };
+
+  const borrowChainLoan = (
+    collateralInfc: number,
+    tenorDays: 7 | 30,
+    pin?: string
+  ): ActionResult<ChainLoanPosition> => {
+    const cleanColl = roundInfc(collateralInfc);
+    if (activeWallet.pinHash && pin !== undefined) {
+      const p = verifyPinOrRecordFailure(activeWallet, pin);
+      if (!p.ok) {
+        pushToast('error', p.error || 'PIN salah.');
+        return { ok: false, message: p.error || 'PIN salah.' };
+      }
+    }
+    if (!Number.isFinite(cleanColl) || cleanColl < 100 || roundInfc(activeWallet.balance) < cleanColl) {
+      const msg = 'Jaminan minimal 100 INFC & saldo harus mencukupi.';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    const borrowedInfc = roundInfc(cleanColl * 0.5); // 50% LTV (Jamin 1000 -> Pinjam 500)
+    const interestRate = tenorDays === 30 ? 4.0 : 1.0; // 1% / 7 hari
+    const totalDueInfc = roundInfc(borrowedInfc * (1 + interestRate / 100));
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const nextHeight = state.blockHeight + 1;
+    const txHash = deriveInfinityTxHash('TRX', `loan:${cleanColl}:${nowIso}`);
+    const loan: ChainLoanPosition = {
+      id: `loan-${nowMs}`,
+      borrowerAddress: activeWallet.address,
+      collateralInfc: cleanColl,
+      borrowedInfc,
+      interestPct: interestRate,
+      tenorDays,
+      totalDueInfc,
+      createdAt: nowIso,
+      dueAt: new Date(nowMs + tenorDays * 86_400_000).toISOString(),
+      status: 'ACTIVE',
+    };
+    setState((prev) => ({
+      ...prev,
+      blockHeight: nextHeight,
+      chainLoans: [loan, ...(prev.chainLoans ?? [])],
+      wallets: prev.wallets.map((w) => {
+        if (w.address !== activeWallet.address) return w;
+        const deductChain = Math.min(w.balanceChain, cleanColl);
+        const deductWorld = roundInfc(cleanColl - deductChain);
+        const nextChain = roundInfc(w.balanceChain - deductChain);
+        const nextWorld = roundInfc(w.balanceWorld - deductWorld + borrowedInfc);
+        return {
+          ...w,
+          balanceChain: nextChain,
+          balanceWorld: nextWorld,
+          balance: roundInfc(nextChain + nextWorld),
+        };
+      }),
+      txs: [
+        {
+          txHash,
+          blockNumber: nextHeight,
+          timestamp: nowIso,
+          type: 'PINJAMAN',
+          from: activeWallet.address,
+          to: 'x/loan:collateral_vault',
+          amount: borrowedInfc,
+          fee: 0,
+          status: 'Confirmed',
+          confirmations: 6,
+          sha3512Digest: hashPqcSha3512(txHash),
+          pqcVerified: true,
+          memo: `[PINJAMAN] Jamin ${cleanColl.toFixed(2)} INFC → Pinjam ${borrowedInfc.toFixed(2)} INFC (${tenorDays}h)`,
+        },
+        ...prev.txs,
+      ],
+    }));
+    const msg = `Pinjaman ${borrowedInfc.toFixed(2)} INFC cair ke Saldo WORLD (Jaminan ${cleanColl.toFixed(2)} INFC terkunci).`;
+    pushToast('success', msg);
+    return { ok: true, message: msg, data: loan };
+  };
+
+  const repayChainLoan = (loanId: string, pin?: string): ActionResult => {
+    const loan = (state.chainLoans ?? []).find((l) => l.id === loanId && l.status === 'ACTIVE');
+    if (!loan) return { ok: false, message: 'Pinjaman aktif tidak ditemukan.' };
+    if (activeWallet.pinHash && pin !== undefined) {
+      const p = verifyPinOrRecordFailure(activeWallet, pin);
+      if (!p.ok) {
+        pushToast('error', p.error || 'PIN salah.');
+        return { ok: false, message: p.error || 'PIN salah.' };
+      }
+    }
+    if (roundInfc(activeWallet.balance) < loan.totalDueInfc) {
+      const msg = `Saldo kurang untuk melunasi pinjaman (${loan.totalDueInfc.toFixed(2)} INFC).`;
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    const nowIso = new Date().toISOString();
+    const nextHeight = state.blockHeight + 1;
+    const txHash = deriveInfinityTxHash('TRX', `repay:${loanId}:${nowIso}`);
+    const interestFee = roundInfc(loan.totalDueInfc - loan.borrowedInfc);
+    setState((prev) => ({
+      ...prev,
+      blockHeight: nextHeight,
+      chainLoans: (prev.chainLoans ?? []).map((l) =>
+        l.id === loanId ? { ...l, status: 'REPAID' } : l
+      ),
+      wallets: prev.wallets.map((w) => {
+        if (w.address !== loan.borrowerAddress) return w;
+        const deductWorld = Math.min(w.balanceWorld, loan.totalDueInfc);
+        const deductChain = roundInfc(loan.totalDueInfc - deductWorld);
+        const nextWorld = roundInfc(w.balanceWorld - deductWorld);
+        const nextChain = roundInfc(w.balanceChain - deductChain + loan.collateralInfc);
+        return {
+          ...w,
+          balanceWorld: nextWorld,
+          balanceChain: nextChain,
+          balance: roundInfc(nextWorld + nextChain),
+        };
+      }),
+      tokenomics: {
+        ...prev.tokenomics,
+        kasChainCollectedFeeInfc: roundInfc(prev.tokenomics.kasChainCollectedFeeInfc + interestFee),
+      },
+      txs: [
+        {
+          txHash,
+          blockNumber: nextHeight,
+          timestamp: nowIso,
+          type: 'PINJAMAN',
+          from: loan.borrowerAddress,
+          to: 'x/loan:repay',
+          amount: loan.totalDueInfc,
+          fee: interestFee,
+          status: 'Confirmed',
+          confirmations: 6,
+          sha3512Digest: hashPqcSha3512(txHash),
+          pqcVerified: true,
+          memo: `[PINJAMAN] Lunas ${loan.totalDueInfc.toFixed(2)} INFC · Jaminan ${loan.collateralInfc.toFixed(2)} INFC dikembalikan`,
+        },
+        ...prev.txs,
+      ],
+    }));
+    const msg = `Pinjaman lunas! Jaminan ${loan.collateralInfc.toFixed(2)} INFC dikembalikan ke Saldo CHAIN.`;
+    pushToast('success', msg);
+    return { ok: true, message: msg };
+  };
+
+  const defaultSeizeLoan = (loanId: string): ActionResult => {
+    const loan = (state.chainLoans ?? []).find((l) => l.id === loanId && l.status === 'ACTIVE');
+    if (!loan) return { ok: false, message: 'Pinjaman tidak ditemukan.' };
+    const nowIso = new Date().toISOString();
+    const nextHeight = state.blockHeight + 1;
+    const txHash = deriveInfinityTxHash('TRX', `seize:${loanId}:${nowIso}`);
+    setState((prev) => ({
+      ...prev,
+      blockHeight: nextHeight,
+      chainLoans: (prev.chainLoans ?? []).map((l) =>
+        l.id === loanId ? { ...l, status: 'DEFAULTED_SEIZED' } : l
+      ),
+      tokenomics: {
+        ...prev.tokenomics,
+        kasChainCollectedFeeInfc: roundInfc(
+          prev.tokenomics.kasChainCollectedFeeInfc + loan.collateralInfc
+        ),
+      },
+      txs: [
+        {
+          txHash,
+          blockNumber: nextHeight,
+          timestamp: nowIso,
+          type: 'PINJAMAN',
+          from: loan.borrowerAddress,
+          to: 'x/kas:seized_collateral',
+          amount: loan.collateralInfc,
+          fee: 0,
+          status: 'Confirmed',
+          confirmations: 6,
+          sha3512Digest: hashPqcSha3512(txHash),
+          pqcVerified: true,
+          memo: `[PINJAMAN] Gagal Bayar — Jaminan ${loan.collateralInfc.toFixed(2)} INFC disita ke Kas Chain`,
+        },
+        ...prev.txs,
+      ],
+    }));
+    const msg = `Gagal bayar: Jaminan ${loan.collateralInfc.toFixed(2)} INFC disita otomatis ke Kas Chain.`;
+    pushToast('error', msg);
+    return { ok: true, message: msg };
+  };
+
+  const applyAsTrustedValidator = (moniker: string): ActionResult => {
+    const cleanMoniker = moniker.trim();
+    if (!cleanMoniker) {
+      const msg = 'Nama validator wajib diisi.';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    const userVaultTotal = (state.chainVaults ?? [])
+      .filter((v) => v.ownerAddress === activeWallet.address && v.status === 'LOCKED')
+      .reduce((s, v) => s + v.principalInfc, 0);
+    const rating = activeWallet.ratingScore ?? 4.9;
+    if (userVaultTotal < 10_000) {
+      const msg = `Syarat ditolak: Butuh minimal 10.000 INFC terkunci di Vault (saat ini: ${userVaultTotal.toLocaleString('id-ID')} INFC).`;
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    if (rating < 4.8) {
+      const msg = `Syarat ditolak: Rating minimal 4.8 (saat ini: ${rating}).`;
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    if (activeWallet.isBanned) {
+      const msg = 'Syarat ditolak: Wallet pernah di-Banned.';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    const trustedCount = state.validators.filter(
+      (v) => !v.isFounder && v.status !== 'REMOVED'
+    ).length;
+    if (trustedCount >= 5) {
+      const msg = 'Slot Validator Terpercaya penuh (Max 1 Founder + 4 Validator Terpercaya di Fase v3.0.0).';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    const opAddr = `infcvaloper1${activeWallet.address.slice(5, 22)}`;
+    if (state.validators.some((v) => v.operatorAddress === opAddr && v.status !== 'REMOVED')) {
+      const msg = 'Wallet Anda sudah terdaftar sebagai Validator.';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    const newNode = {
+      operatorAddress: opAddr,
+      ownerAddress: activeWallet.address,
+      moniker: cleanMoniker,
+      pqcAlgorithm: 'ML-DSA-65 (Simulasi)',
+      commissionRate: 5,
+      apy: 15,
+      uptimePct: 100,
+      votingPower: Math.round(userVaultTotal * 100),
+      blocksValidated: 0,
+      lastActiveAt: new Date().toISOString(),
+      offlineDays: 0,
+      isFounder: false,
+      stakedByUser: 0,
+      pendingReward: 0,
+      status: 'BONDED' as const,
+    };
+    setState((prev) => ({
+      ...prev,
+      validators: [...prev.validators, newNode],
+    }));
+    const msg = `Validator "${cleanMoniker}" aktif sebagai Validator Terpercaya!`;
+    pushToast('success', msg);
+    return { ok: true, message: msg };
+  };
+
+  const removeTrustedValidator = (operatorAddress: string): ActionResult => {
+    if (activeWallet.address !== FOUNDER_ADDRESS) {
+      const msg = 'AKSES DITOLAK: Hanya Founder Kosasihg88 yang bisa mencopot validator.';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    const target = state.validators.find((v) => v.operatorAddress === operatorAddress);
+    if (!target || target.isFounder) {
+      const msg = 'Validator tidak ditemukan atau Validator Utama Founder tidak dapat dicopot.';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    setState((prev) => ({
+      ...prev,
+      validators: prev.validators.map((v) =>
+        v.operatorAddress === operatorAddress ? { ...v, status: 'REMOVED' } : v
+      ),
+      adminLogs: [
+        {
+          id: `adm-${Date.now()}`,
+          actor: FOUNDER_USERNAME,
+          action: 'REMOVE_VALIDATOR',
+          target: `${target.moniker} (${operatorAddress})`,
+          amountInfc: 0,
+          reason: 'Pencopotan Validator oleh Founder Kosasihg88',
+          timestamp: new Date().toISOString(),
+        },
+        ...(prev.adminLogs ?? []),
+      ],
+    }));
+    const msg = `Validator "${target.moniker}" berhasil dicopot.`;
+    pushToast('success', msg);
+    return { ok: true, message: msg };
+  };
+
+  const distributeValidatorRewards = (): ActionResult => {
+    const activeVals = state.validators.filter((v) => v.status === 'BONDED');
+    if (activeVals.length === 0) {
+      return { ok: false, message: 'Tidak ada validator aktif.' };
+    }
+    const weeklyPool = roundInfc(state.tokenomics.totalFeeCollectedInfc * 0.005);
+    const distributable = Math.max(0.05, Math.min(weeklyPool, state.tokenomics.validatorFeePoolInfc));
+    const perVal = roundInfc(distributable / activeVals.length);
+    const totalDistributed = roundInfc(perVal * activeVals.length);
+    setState((prev) => ({
+      ...prev,
+      validators: prev.validators.map((v) =>
+        v.status === 'BONDED' ? { ...v, pendingReward: roundInfc(v.pendingReward + perVal) } : v
+      ),
+      tokenomics: {
+        ...prev.tokenomics,
+        validatorFeePoolInfc: Math.max(0, roundInfc(prev.tokenomics.validatorFeePoolInfc - totalDistributed)),
+      },
+      validatorRewardLogs: [
+        {
+          id: `vrew-${Date.now()}`,
+          totalFeePoolInfc: prev.tokenomics.totalFeeCollectedInfc,
+          distributedInfc: totalDistributed,
+          activeValidatorsCount: activeVals.length,
+          perValidatorInfc: perVal,
+          timestamp: new Date().toISOString(),
+        },
+        ...(prev.validatorRewardLogs ?? []),
+      ],
+    }));
+    const msg = `Reward 0.5% Fee Mingguan (${totalDistributed.toFixed(2)} INFC) dibagi rata ke ${activeVals.length} validator aktif (${perVal.toFixed(2)} INFC/validator).`;
+    pushToast('success', msg);
+    return { ok: true, message: msg };
+  };
+
+  const checkOfflineValidators7Days = (): ActionResult => {
+    const toRemove = state.validators.filter(
+      (v) => !v.isFounder && (v.offlineDays ?? 0) >= 7 && v.status !== 'REMOVED'
+    );
+    if (toRemove.length === 0) {
+      const msg = 'Seluruh validator aktif (<7 hari offline). Tidak ada pencopotan otomatis.';
+      pushToast('success', msg);
+      return { ok: true, message: msg };
+    }
+    setState((prev) => ({
+      ...prev,
+      validators: prev.validators.map((v) =>
+        !v.isFounder && (v.offlineDays ?? 0) >= 7 ? { ...v, status: 'REMOVED' } : v
+      ),
+    }));
+    const msg = `${toRemove.length} validator offline >= 7 hari dicopot otomatis.`;
+    pushToast('error', msg);
+    return { ok: true, message: msg };
+  };
+
+  const adminMintInfc = (toAddress: string, amount: number, reason: string): ActionResult => {
+    if (activeWallet.address !== FOUNDER_ADDRESS) {
+      const msg = 'AKSES DITOLAK: Hanya Founder Kosasihg88 yang berhak Mint.';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    if (!reason.trim()) {
+      const msg = 'Alasan Mint wajib diisi.';
+      setState((prev) => ({
+        ...prev,
+        securityLogs: appendSecLog(prev, 'MINT_FAIL', activeWallet.address, 'Percobaan Mint tanpa alasan ditolak.', 'WARNING'),
+      }));
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    const cleanAmount = roundInfc(amount);
+    if (!Number.isFinite(cleanAmount) || cleanAmount <= 0) {
+      const msg = 'Jumlah Mint harus > 0.';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    if (cleanAmount > state.tokenomics.unissuedPoolInfc) {
+      const msg = 'Total Supply akan melebihi 1 Miliar';
+      setState((prev) => ({
+        ...prev,
+        securityLogs: appendSecLog(prev, 'MINT_FAIL', activeWallet.address, `${msg} (minta ${cleanAmount.toLocaleString('id-ID')} INFC).`, 'CRITICAL'),
+      }));
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    const addrCheck = isValidInfinityAddress(toAddress.trim(), { allowLegacyGenesis: true });
+    if (!addrCheck.valid) {
+      const msg = addrCheck.reason || 'Alamat INFC tidak valid';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    const cleanTo = toAddress.trim();
+    const nowIso = new Date().toISOString();
+    const nextHeight = state.blockHeight + 1;
+    const txHash = deriveInfinityTxHash('MINT', `adm:${nextHeight}:${cleanTo}:${cleanAmount}:${nowIso}`);
+    setState((prev) => {
+      const prevHash = prev.blocks[0]?.hash ?? 'GENESIS-00000000000000000000000000000000';
+      const merkleRoot = computeMerkleRoot([txHash]);
+      return {
+        ...prev,
+        blockHeight: nextHeight,
+        circulatingSupply: roundInfc(prev.circulatingSupply + cleanAmount),
+        tokenomics: {
+          ...prev.tokenomics,
+          unissuedPoolInfc: roundInfc(prev.tokenomics.unissuedPoolInfc - cleanAmount),
+        },
+        wallets: prev.wallets.map((w) => {
+          if (w.address !== cleanTo) return w;
+          const nextChain = roundInfc(w.balanceChain + cleanAmount);
+          return { ...w, balanceChain: nextChain, balance: roundInfc(w.balanceWorld + nextChain) };
+        }),
+        blocks: [
+          {
+            height: nextHeight,
+            previousHash: prevHash,
+            hash: computeBlockHash({
+              height: nextHeight,
+              previousHash: prevHash,
+              merkleRoot,
+              proposer: 'KOSASIH Genesis',
+              txCount: 1,
+              totalFee: 0,
+              timestamp: nowIso,
+            }),
+            merkleRoot,
+            proposer: 'KOSASIH Genesis',
+            txCount: 1,
+            totalFee: 0,
+            tps: prev.tps,
+            blockTimeMs: 3000,
+            finalityMs: 550,
+            sha3512Root: hashPqcSha3512(`${nextHeight}:${merkleRoot}`),
+            timestamp: nowIso,
+          },
+          ...prev.blocks.slice(0, 49),
+        ],
+        txs: [
+          {
+            txHash,
+            blockNumber: nextHeight,
+            timestamp: nowIso,
+            type: 'MINT',
+            from: 'x/tokenomics:unissued_pool',
+            to: cleanTo,
+            amount: cleanAmount,
+            fee: 0,
+            status: 'Confirmed',
+            confirmations: 6,
+            sha3512Digest: hashPqcSha3512(txHash),
+            pqcVerified: true,
+            memo: `[MINT] ${reason.trim()}`,
+          },
+          ...prev.txs,
+        ],
+        adminLogs: [
+          {
+            id: `adm-${Date.now()}`,
+            actor: FOUNDER_USERNAME,
+            action: 'ADMIN_MINT',
+            target: cleanTo,
+            amountInfc: cleanAmount,
+            reason: reason.trim(),
+            txHash,
+            timestamp: nowIso,
+          },
+          ...(prev.adminLogs ?? []),
+        ],
+      };
+    });
+    const msg = `[MINT] ${cleanAmount.toLocaleString('id-ID')} INFC ke ${cleanTo} dicatat di Block #${nextHeight}.`;
+    pushToast('success', msg);
+    return { ok: true, message: msg };
+  };
+
+  const adminBurnInfc = (amount: number, reason: string): ActionResult => {
+    if (activeWallet.address !== FOUNDER_ADDRESS) {
+      return { ok: false, message: 'AKSES DITOLAK: Hanya Founder.' };
+    }
+    if (!reason.trim()) {
+      pushToast('error', 'Alasan Burn wajib diisi.');
+      return { ok: false, message: 'Alasan Burn wajib diisi.' };
+    }
+    const res = burnInfc(amount, reason.trim());
+    if (res.ok) {
+      setState((prev) => ({
+        ...prev,
+        adminLogs: [
+          {
+            id: `adm-${Date.now()}`,
+            actor: FOUNDER_USERNAME,
+            action: 'ADMIN_BURN',
+            target: 'x/bank:burn_sink',
+            amountInfc: roundInfc(amount),
+            reason: reason.trim(),
+            timestamp: new Date().toISOString(),
+          },
+          ...(prev.adminLogs ?? []),
+        ],
+      }));
+    }
+    return res;
+  };
+
+  const adminAirdropInfc = (target: 'ALL' | string, amountEach: number, reason: string): ActionResult => {
+    if (activeWallet.address !== FOUNDER_ADDRESS) {
+      return { ok: false, message: 'AKSES DITOLAK: Hanya Founder.' };
+    }
+    if (!reason.trim()) {
+      pushToast('error', 'Alasan Airdrop wajib diisi.');
+      return { ok: false, message: 'Alasan Airdrop wajib diisi.' };
+    }
+    const cleanEach = roundInfc(amountEach);
+    const recipients = target === 'ALL' ? state.wallets : state.wallets.filter((w) => w.address === target);
+    const totalNeeded = roundInfc(cleanEach * recipients.length);
+    if (cleanEach <= 0 || recipients.length === 0 || totalNeeded > state.tokenomics.unissuedPoolInfc) {
+      const msg = 'Total Supply akan melebihi 1 Miliar atau penerima tidak valid.';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    const nowIso = new Date().toISOString();
+    const nextHeight = state.blockHeight + 1;
+    const txHash = deriveInfinityTxHash('MINT', `airdrop:${nextHeight}:${totalNeeded}:${nowIso}`);
+    setState((prev) => ({
+      ...prev,
+      blockHeight: nextHeight,
+      circulatingSupply: roundInfc(prev.circulatingSupply + totalNeeded),
+      tokenomics: {
+        ...prev.tokenomics,
+        unissuedPoolInfc: roundInfc(prev.tokenomics.unissuedPoolInfc - totalNeeded),
+      },
+      wallets: prev.wallets.map((w) => {
+        if (target !== 'ALL' && w.address !== target) return w;
+        const nextChain = roundInfc(w.balanceChain + cleanEach);
+        return { ...w, balanceChain: nextChain, balance: roundInfc(w.balanceWorld + nextChain) };
+      }),
+      txs: [
+        {
+          txHash,
+          blockNumber: nextHeight,
+          timestamp: nowIso,
+          type: 'AIRDROP',
+          from: 'x/tokenomics:airdrop',
+          to: target === 'ALL' ? `ALL (${recipients.length} wallets)` : target,
+          amount: totalNeeded,
+          fee: 0,
+          status: 'Confirmed',
+          confirmations: 6,
+          sha3512Digest: hashPqcSha3512(txHash),
+          pqcVerified: true,
+          memo: `[AIRDROP] ${reason.trim()}`,
+        },
+        ...prev.txs,
+      ],
+      adminLogs: [
+        {
+          id: `adm-${Date.now()}`,
+          actor: FOUNDER_USERNAME,
+          action: 'ADMIN_AIRDROP',
+          target: target === 'ALL' ? `ALL (${recipients.length})` : target,
+          amountInfc: totalNeeded,
+          reason: reason.trim(),
+          txHash,
+          timestamp: nowIso,
+        },
+        ...(prev.adminLogs ?? []),
+      ],
+    }));
+    const msg = `Airdrop ${totalNeeded.toLocaleString('id-ID')} INFC berhasil dikirim.`;
+    pushToast('success', msg);
+    return { ok: true, message: msg };
+  };
+
+  const adminUpdateFees = (fees: ChainFeeConfig): ActionResult => {
+    if (activeWallet.address !== FOUNDER_ADDRESS) {
+      return { ok: false, message: 'AKSES DITOLAK: Hanya Founder.' };
+    }
+    setState((prev) => ({
+      ...prev,
+      feeConfig: fees,
+      adminLogs: [
+        {
+          id: `adm-${Date.now()}`,
+          actor: FOUNDER_USERNAME,
+          action: 'UPDATE_FEES',
+          target: 'Chain Fee Config',
+          amountInfc: 0,
+          reason: `Transfer ${fees.chainTransferPct}%, Marketplace ${fees.marketplacePct}%, Withdraw ${fees.withdrawPct}%`,
+          timestamp: new Date().toISOString(),
+        },
+        ...(prev.adminLogs ?? []),
+      ],
+    }));
+    pushToast('success', 'Konfigurasi Fee Chain diperbarui.');
+    return { ok: true, message: 'Konfigurasi Fee diperbarui.' };
+  };
+
+  const adminToggleBanWallet = (targetAddress: string, banned: boolean, reason: string): ActionResult => {
+    if (activeWallet.address !== FOUNDER_ADDRESS) {
+      return { ok: false, message: 'AKSES DITOLAK: Hanya Founder.' };
+    }
+    if (targetAddress === FOUNDER_ADDRESS) {
+      const msg = 'Founder TIDAK BISA membanned dirinya sendiri.';
+      pushToast('error', msg);
+      return { ok: false, message: msg };
+    }
+    setState((prev) => ({
+      ...prev,
+      wallets: prev.wallets.map((w) =>
+        w.address === targetAddress ? { ...w, isBanned: banned, isFrozen: banned } : w
+      ),
+      adminLogs: [
+        {
+          id: `adm-${Date.now()}`,
+          actor: FOUNDER_USERNAME,
+          action: banned ? 'BAN_WALLET' : 'UNBAN_WALLET',
+          target: targetAddress,
+          amountInfc: 0,
+          reason: reason.trim() || (banned ? 'Pelanggaran aturan chain' : 'Pemulihan akun'),
+          timestamp: new Date().toISOString(),
+        },
+        ...(prev.adminLogs ?? []),
+      ],
+    }));
+    const msg = `Wallet ${targetAddress} ${banned ? 'di-BANNED' : 'dipulihkan'}.`;
+    pushToast('success', msg);
+    return { ok: true, message: msg };
+  };
+
+  const adminPostAnnouncement = (title: string, body: string): ActionResult => {
+    if (activeWallet.address !== FOUNDER_ADDRESS) {
+      return { ok: false, message: 'AKSES DITOLAK: Hanya Founder.' };
+    }
+    if (!title.trim() || !body.trim()) {
+      return { ok: false, message: 'Judul dan isi pengumuman wajib diisi.' };
+    }
+    setState((prev) => ({
+      ...prev,
+      announcements: [
+        {
+          id: `ann-${Date.now()}`,
+          title: title.trim(),
+          body: body.trim(),
+          author: FOUNDER_USERNAME,
+          timestamp: new Date().toISOString(),
+        },
+        ...(prev.announcements ?? []),
+      ],
+      adminLogs: [
+        {
+          id: `adm-${Date.now()}`,
+          actor: FOUNDER_USERNAME,
+          action: 'POST_ANNOUNCEMENT',
+          target: title.trim(),
+          amountInfc: 0,
+          reason: body.trim(),
+          timestamp: new Date().toISOString(),
+        },
+        ...(prev.adminLogs ?? []),
+      ],
+    }));
+    pushToast('success', 'Pengumuman Chain dipublikasikan.');
+    return { ok: true, message: 'Pengumuman dipublikasikan.' };
+  };
+
   const exportStateJson = () => JSON.stringify(state, null, 2);
 
   const importStateJson = (jsonText: string): ActionResult => {
@@ -2394,8 +4697,23 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
         pushToast('error', msg);
         return { ok: false, message: msg };
       }
-      setState(parsed);
-      const msg = 'State INFINITY CHAIN berhasil diimpor.';
+      const normalizedWallets = (parsed.wallets ?? []).map((w) => {
+        const bw = roundInfc(typeof w.balanceWorld === 'number' ? w.balanceWorld : w.balance * 0.6);
+        const bc = roundInfc(typeof w.balanceChain === 'number' ? w.balanceChain : w.balance - bw);
+        return {
+          ...w,
+          balanceWorld: bw,
+          balanceChain: bc,
+          balance: roundInfc(bw + bc),
+        };
+      });
+      const relinked = relinkBlocksContinuity(parsed.blocks ?? [], parsed.txs ?? []);
+      setState({
+        ...parsed,
+        wallets: normalizedWallets,
+        blocks: relinked,
+      });
+      const msg = 'State INFINITY CHAIN berhasil diimpor & blok direkonsiliasi.';
       pushToast('success', msg);
       return { ok: true, message: msg };
     } catch {
@@ -2410,6 +4728,7 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
     setState(fresh);
     try {
       window.localStorage.setItem(STORAGE_KEY_CHAIN, JSON.stringify(fresh));
+      window.localStorage.removeItem(LEGACY_STORAGE_KEY_CHAIN);
     } catch {
       // ignore
     }
@@ -2422,6 +4741,10 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
         state,
         hydrated,
         activeWallet,
+        sessionUnlocked,
+        unlockSessionWithPin,
+        lockSessionNow,
+        touchSessionActivity,
         toasts,
         dismissToast,
         setActiveWallet,
@@ -2432,6 +4755,37 @@ export function DevnetProvider({ children }: { children: React.ReactNode }) {
         profilePhoto,
         updateProfilePhoto,
         updateKosasihProfile,
+        createWalletWithSeed,
+        importWalletFromSeed,
+        setupWalletPin,
+        changeWalletPin,
+        revealSeedPhraseWithPin,
+        toggleBiometric,
+        addWhitelistAddress,
+        removeWhitelistAddress,
+        updateDailyWithdrawLimit,
+        panicFreezeAccount,
+        unfreezeAccount,
+        executeSecuredTransfer,
+        processDelayedTx,
+        bridgeWorldChain,
+        stakeChain,
+        cancelStakeChain,
+        lockVaultChain,
+        forceOpenVault,
+        borrowChainLoan,
+        repayChainLoan,
+        defaultSeizeLoan,
+        applyAsTrustedValidator,
+        removeTrustedValidator,
+        distributeValidatorRewards,
+        checkOfflineValidators7Days,
+        adminMintInfc,
+        adminBurnInfc,
+        adminAirdropInfc,
+        adminUpdateFees,
+        adminToggleBanWallet,
+        adminPostAnnouncement,
         advanceBlock,
         mintFaucet,
         burnInfc,

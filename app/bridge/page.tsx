@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
-import { ArrowLeftRight, CheckCircle2 } from 'lucide-react';
+import { ArrowLeftRight, CheckCircle2, Layers } from 'lucide-react';
+import { formatInfc, roundInfc } from '@/lib/infinity_engine';
 import { useDevnet } from '@/lib/devnet-store';
 
 interface EndpointMeta {
@@ -99,11 +100,19 @@ const BRIDGE_ENDPOINTS: EndpointMeta[] = [
 ];
 
 export default function BridgePage() {
-  const { state, activeWallet, executeBridge } = useDevnet();
+  const { state, activeWallet, executeBridge, bridgeWorldChain } = useDevnet();
   const [fromEndpoint, setFromEndpoint] = useState<string>('INFC');
   const [toEndpoint, setToEndpoint] = useState<string>('USDT (Tether)');
   const [amountInput, setAmountInput] = useState('1000');
   const [lastSuccessMsg, setLastSuccessMsg] = useState<string | null>(null);
+
+  // WORLD <-> CHAIN Bridge State
+  const [wcDirection, setWcDirection] = useState<'WORLD_TO_CHAIN' | 'CHAIN_TO_WORLD'>(
+    'WORLD_TO_CHAIN'
+  );
+  const [wcAmount, setWcAmount] = useState('100');
+  const [wcPin, setWcPin] = useState('');
+  const [wcSuccess, setWcSuccess] = useState<string | null>(null);
 
   const numericAmount = Number(amountInput) || 0;
   const externalId = fromEndpoint === 'INFC' ? toEndpoint : fromEndpoint;
@@ -159,16 +168,160 @@ export default function BridgePage() {
     }
   };
 
+  const handleWorldChainBridge = (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = bridgeWorldChain(
+      wcDirection,
+      Number(wcAmount) || 0,
+      activeWallet.pinHash ? wcPin : undefined
+    );
+    if (res.ok) {
+      setWcSuccess(res.message);
+      setWcPin('');
+    }
+  };
+
+  const invariantExact =
+    roundInfc(activeWallet.balanceWorld + activeWallet.balanceChain) ===
+    roundInfc(activeWallet.balance);
+
   return (
     <div className="space-y-8">
       <div>
         <p className="text-xs text-[var(--text-muted)]">
-          Real Cross-Chain Bridge (x/ibc) · INFC ↔ USDT · INFC ↔ ETH · SOL · BTC · IBC
+          Bridge WORLD ↔ CHAIN (Fee 0 · IW-BR-...) &amp; Cross-Chain Bridge x/ibc (INFC ↔ USDT/ETH/SOL/BTC/Cosmos)
         </p>
         <h1 className="mt-1 text-2xl font-bold tracking-tight">
-          Cross-Chain Bridge (INFC ↔ USDT / ETH / SOL / BTC)
+          Bridge WORLD ↔ CHAIN &amp; Lintas Jaringan (INFC Standalone)
         </h1>
       </div>
+
+      {/* Bridge WORLD <-> CHAIN Panel */}
+      <section className="rounded-xl border border-emerald-500/40 bg-[var(--bg-surface)] p-6 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <Layers className="w-5 h-5 text-emerald-400" />
+            <div>
+              <h2 className="text-sm font-bold">
+                Bridge Resmi WORLD ↔ CHAIN (Tanpa Fee · Tidak Cetak INFC Baru)
+              </h2>
+              <p className="text-xs text-[var(--text-muted)]">
+                Pindahkan saldo antara aplikasi INFINITY WORLD dan Layer-1 INFINITY CHAIN (Hash IW-BR-...)
+              </p>
+            </div>
+          </div>
+          <span
+            className={`px-2.5 py-1 rounded-md font-mono text-[11px] font-semibold border ${
+              invariantExact
+                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400'
+                : 'bg-red-500/15 border-red-500/40 text-red-400'
+            }`}
+          >
+            WORLD + CHAIN === TOTAL ({invariantExact ? 'EXACT' : 'CHECK'})
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+          <div className="rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] p-4">
+            <p className="text-[var(--text-muted)]">Saldo WORLD (Aplikasi)</p>
+            <p className="mt-1 text-lg font-mono font-bold text-emerald-400">
+              {formatInfc(activeWallet.balanceWorld)} INFC
+            </p>
+          </div>
+          <div className="rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] p-4">
+            <p className="text-[var(--text-muted)]">Saldo CHAIN (Layer-1)</p>
+            <p className="mt-1 text-lg font-mono font-bold text-sky-400">
+              {formatInfc(activeWallet.balanceChain)} INFC
+            </p>
+          </div>
+          <div className="rounded-lg bg-[var(--bg-canvas)] border border-sky-500/30 p-4">
+            <p className="text-[var(--text-muted)]">Total Saldo Tetap Sama</p>
+            <p className="mt-1 text-lg font-mono font-bold">
+              {formatInfc(activeWallet.balance)} INFC
+            </p>
+          </div>
+        </div>
+
+        <form onSubmit={handleWorldChainBridge} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+          <div className="md:col-span-4">
+            <label className="block text-xs font-medium mb-1">Arah Bridge</label>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setWcDirection('WORLD_TO_CHAIN')}
+                className={`px-3 py-2 rounded-lg text-xs font-semibold border ${
+                  wcDirection === 'WORLD_TO_CHAIN'
+                    ? 'bg-sky-500/20 border-sky-500 text-sky-400'
+                    : 'bg-[var(--bg-canvas)] border-[var(--border-hairline)]'
+                }`}
+              >
+                WORLD → CHAIN
+              </button>
+              <button
+                type="button"
+                onClick={() => setWcDirection('CHAIN_TO_WORLD')}
+                className={`px-3 py-2 rounded-lg text-xs font-semibold border ${
+                  wcDirection === 'CHAIN_TO_WORLD'
+                    ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400'
+                    : 'bg-[var(--bg-canvas)] border-[var(--border-hairline)]'
+                }`}
+              >
+                CHAIN → WORLD
+              </button>
+            </div>
+          </div>
+
+          <div className={activeWallet.pinHash ? 'md:col-span-3' : 'md:col-span-5'}>
+            <label htmlFor="wc-amount" className="block text-xs font-medium mb-1">
+              Jumlah INFC (Presisi 0,01)
+            </label>
+            <input
+              id="wc-amount"
+              type="number"
+              min="0.01"
+              step="0.01"
+              value={wcAmount}
+              onChange={(e) => setWcAmount(e.target.value)}
+              className="w-full rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] px-3 py-2 text-xs font-mono"
+              required
+            />
+          </div>
+
+          {activeWallet.pinHash && (
+            <div className="md:col-span-2">
+              <label htmlFor="wc-pin" className="block text-xs font-medium mb-1">
+                PIN 6-Digit
+              </label>
+              <input
+                id="wc-pin"
+                type="password"
+                inputMode="numeric"
+                maxLength={6}
+                value={wcPin}
+                onChange={(e) => setWcPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="******"
+                className="w-full rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] px-3 py-2 text-xs font-mono"
+                required
+              />
+            </div>
+          )}
+
+          <div className="md:col-span-3">
+            <button
+              type="submit"
+              className="w-full px-4 py-2 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-lg whitespace-nowrap"
+            >
+              Eksekusi Bridge (Fee 0)
+            </button>
+          </div>
+        </form>
+
+        {wcSuccess && (
+          <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs font-mono text-emerald-300">
+            {wcSuccess}
+          </div>
+        )}
+      </section>
 
       {/* Saldo Wallet Multi-Chain (INFC Standalone) */}
       <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
@@ -204,13 +357,13 @@ export default function BridgePage() {
         </div>
       </section>
 
-      {/* Form Bridge */}
+      {/* Form Bridge Cross-Chain */}
       <form
         onSubmit={handleBridge}
         className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-5"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-sm font-semibold">Transfer Lintas Jaringan</h2>
+          <h2 className="text-sm font-semibold">Transfer Lintas Jaringan (IBC &amp; Omnichain)</h2>
           <div className="flex flex-wrap gap-2">
             {[
               ['INFC', 'USDT (Tether)', 'INFC ↔ USDT'],

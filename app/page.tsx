@@ -2,8 +2,8 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { Flame, ShieldCheck, UserCheck, X } from 'lucide-react';
-import { CONSENSUS_NAME, MAX_SUPPLY } from '@/lib/infinity_engine';
+import { Flame, Megaphone, ShieldCheck, UserCheck, X } from 'lucide-react';
+import { CONSENSUS_NAME, MAX_SUPPLY, formatInfc } from '@/lib/infinity_engine';
 import { useDevnet } from '@/lib/devnet-store';
 import {
   BurnEngineChart,
@@ -196,8 +196,26 @@ export default function DashboardPage() {
   const supplyAfterBurn = Math.max(0, Number((MAX_SUPPLY - state.burnedSupply).toFixed(4)));
   const sortedValidators = [...state.validators].sort((a, b) => b.votingPower - a.votingPower);
 
+  const latestAnnouncement = state.announcements[0] ?? null;
+
   return (
     <div className="space-y-8">
+      {/* Pengumuman Resmi Chain */}
+      {latestAnnouncement && (
+        <section className="rounded-xl border border-sky-500/40 bg-sky-500/10 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <Megaphone className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
+            <div className="min-w-0">
+              <p className="font-semibold text-sky-300">{latestAnnouncement.title}</p>
+              <p className="text-[var(--text-secondary)]">{latestAnnouncement.body}</p>
+            </div>
+          </div>
+          <span className="text-[11px] font-mono text-[var(--text-muted)] shrink-0">
+            {latestAnnouncement.author} · {new Date(latestAnnouncement.timestamp).toLocaleDateString('id-ID')}
+          </span>
+        </section>
+      )}
+
       {/* Intro & Primary Actions */}
       <section className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
         <div>
@@ -259,20 +277,47 @@ export default function DashboardPage() {
             DEX Swap
           </Link>
           <Link
-            href="/validators"
+            href="/wallet/backup"
+            className="px-4 py-2 text-xs font-medium bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] border border-emerald-500/40 text-emerald-400 rounded-lg transition-colors whitespace-nowrap"
+          >
+            Backup &amp; Freeze
+          </Link>
+          <Link
+            href="/validator"
             className="px-4 py-2 text-xs font-medium bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] border border-[var(--border-hairline)] rounded-lg transition-colors whitespace-nowrap"
           >
-            Validators ({bondedCount}/5)
+            Konsensus ({bondedCount}/5)
+          </Link>
+          <Link
+            href="/security-log"
+            className="px-4 py-2 text-xs font-medium bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] border border-[var(--border-hairline)] rounded-lg transition-colors whitespace-nowrap"
+          >
+            Security Log
+          </Link>
+          <Link
+            href="/admin"
+            className="px-4 py-2 text-xs font-medium bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] border border-amber-500/40 text-amber-400 rounded-lg transition-colors whitespace-nowrap"
+          >
+            Admin Founder
+          </Link>
+          <Link
+            href="/audit-chain"
+            className="px-4 py-2 text-xs font-medium bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] border border-[var(--border-hairline)] rounded-lg transition-colors whitespace-nowrap"
+          >
+            Audit 10 Domain
           </Link>
         </div>
       </section>
 
-      {/* Top Balances Wallet Aktif: INFC, USDT, ETH, SOL, BTC */}
+      {/* Top Balances Wallet Aktif: INFC (WORLD + CHAIN), USDT, ETH, SOL, BTC */}
       <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-        <div className="rounded-xl border border-sky-500/30 bg-[var(--bg-surface)] p-4">
+        <div className="rounded-xl border border-sky-500/30 bg-[var(--bg-surface)] p-4 col-span-2 sm:col-span-1">
           <p className="text-[11px] text-[var(--text-muted)]">INFINITY CHAIN (INFC)</p>
           <p className="mt-1 text-lg font-mono tabular-nums font-bold text-sky-500">
-            {activeWallet.balance.toLocaleString()} INFC
+            {formatInfc(activeWallet.balance)} INFC
+          </p>
+          <p className="mt-1 text-[10px] font-mono tabular-nums text-[var(--text-muted)]">
+            WORLD: {formatInfc(activeWallet.balanceWorld)} · CHAIN: {formatInfc(activeWallet.balanceChain)}
           </p>
         </div>
         <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
